@@ -17,6 +17,7 @@ import {
 import AuthPromoShowcase from "@/app/components/AuthPromoShowcase";
 import { useStickyHeaderScrolled } from "@/app/components/HeaderProfileMenu";
 import { savePortalUser } from "@/lib/academy-data";
+import { setMemoryAdminToken } from "@/lib/admin-session-memory";
 import {
   isGoogleAdminEmail,
   signInPortalEmail,
@@ -116,6 +117,9 @@ function LoginContent() {
         ok?: boolean;
         role?: "admin" | "instructor";
         displayLogin?: string;
+        token?: string;
+        error?: string;
+        notConfigured?: boolean;
       };
 
       if (staffResponse.status === 503) {
@@ -127,6 +131,7 @@ function LoginContent() {
       }
 
       if (staffResponse.ok && staffData.ok) {
+        setMemoryAdminToken(staffData.token ?? null);
         savePortalUser({
           name: staffData.displayLogin ?? identifier.trim(),
           contact: staffData.displayLogin ?? identifier.trim(),
@@ -134,6 +139,15 @@ function LoginContent() {
           avatarTheme: "cobalt",
         });
         router.push(staffData.role === "instructor" ? "/portal" : "/admin");
+        return;
+      }
+
+      if (staffData.notConfigured && !identifier.trim().includes("@")) {
+        setErrorMsg(
+          staffData.error ||
+            "Admin login va paroli hali serverda sozlanmagan. Vercel Environment Variables bölimiga ADMIN_LOGIN va ADMIN_PASSWORD qöşing yoki pastdagi Google tugmasi orqali kiring.",
+        );
+        setIsSubmitting(false);
         return;
       }
 

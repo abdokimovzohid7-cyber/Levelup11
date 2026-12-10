@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { getServerFirestore } from "@/lib/firebase-admin";
-import { verifyAdminToken } from "@/lib/admin-auth";
+import { verifyAdminTokenAsync } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 const COOKIE = "level_admin_session";
 
-function isAdmin(request: NextRequest): boolean {
-  const token = request.cookies.get(COOKIE)?.value ?? "";
-  const session = token ? verifyAdminToken(token) : { valid: false };
+async function isAdmin(request: NextRequest): Promise<boolean> {
+  const authHeader = request.headers.get("authorization") ?? "";
+  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const token = bearer || (request.cookies.get(COOKIE)?.value ?? "");
+  const session = token ? await verifyAdminTokenAsync(token) : { valid: false };
   return Boolean(session.valid && session.role === "admin");
 }
 
@@ -27,7 +30,7 @@ function validOrigin(request: NextRequest): boolean {
 }
 
 export async function GET(request: NextRequest) {
-  if (!isAdmin(request)) {
+  if (!(await isAdmin(request))) {
     return NextResponse.json({ error: "Faqat Admin uçun." }, { status: 403 });
   }
   try {
@@ -59,7 +62,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!isAdmin(request)) {
+  if (!(await isAdmin(request))) {
     return NextResponse.json({ error: "Faqat Admin uçun." }, { status: 403 });
   }
   if (!validOrigin(request)) {
@@ -150,7 +153,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  if (!isAdmin(request)) {
+  if (!(await isAdmin(request))) {
     return NextResponse.json({ error: "Faqat Admin uçun." }, { status: 403 });
   }
   if (!validOrigin(request)) {

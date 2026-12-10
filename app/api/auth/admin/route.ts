@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { getServerFirestore } from "@/lib/firebase-admin";
 import {
-  claimInitialAdminCredentials,
-  getAdminAuthStatus,
-  signAdminToken,
-  verifyAdminCredentials,
-  verifyAdminToken,
+  claimInitialAdminCredentialsAsync,
+  getAdminAuthStatusAsync,
+  signAdminTokenAsync,
+  verifyAdminCredentialsAsync,
+  verifyAdminTokenAsync,
 } from "@/lib/admin-auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const ADMIN_COOKIE_NAME = "level_admin_session";
 
@@ -56,7 +59,7 @@ function readAdminToken(request: NextRequest): string | null {
 
 export async function GET(request: NextRequest) {
   const token = readAdminToken(request);
-  const checked = token ? verifyAdminToken(token) : { valid: false };
+  const checked = token ? await verifyAdminTokenAsync(token) : { valid: false };
 
   if (
     request.nextUrl.searchParams.get("session") === "1" ||
@@ -72,8 +75,9 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  const status = await getAdminAuthStatusAsync();
   return NextResponse.json({
-    ...getAdminAuthStatus(),
+    ...status,
     authenticated: checked.valid,
   });
 }
@@ -108,27 +112,29 @@ export async function POST(request: NextRequest) {
   }
 
   if (action === "claim") {
-    const claimed = claimInitialAdminCredentials(login, password);
+    const claimed = await claimInitialAdminCredentialsAsync(login, password);
     if (!claimed.ok) {
       return NextResponse.json({ error: claimed.error }, { status: 409 });
     }
-    const token = signAdminToken(claimed.displayLogin, "admin");
+    const token = await signAdminTokenAsync(claimed.displayLogin, "admin");
     const response = NextResponse.json({
       ok: true,
       role: "admin",
       displayLogin: claimed.displayLogin,
+      token,
     });
     attachAdminSessionCookie(request, response, token);
     return response;
   }
 
-  const verified = verifyAdminCredentials(login, password);
+  const verified = await verifyAdminCredentialsAsync(login, password);
   if (verified.ok) {
-    const token = signAdminToken(verified.displayLogin, "admin");
+    const token = await signAdminTokenAsync(verified.displayLogin, "admin");
     const response = NextResponse.json({
       ok: true,
       role: "admin",
       displayLogin: verified.displayLogin,
+      token,
     });
     attachAdminSessionCookie(request, response, token);
     return response;
@@ -160,11 +166,12 @@ export async function POST(request: NextRequest) {
             typeof teacher.displayName === "string" && teacher.displayName.trim()
               ? teacher.displayName
               : login.trim();
-          const token = signAdminToken(displayLogin, "instructor");
+          const token = await signAdminTokenAsync(displayLogin, "instructor");
           const response = NextResponse.json({
             ok: true,
             role: "instructor",
             displayLogin,
+            token,
           });
           attachAdminSessionCookie(request, response, token);
           return response;
@@ -176,7 +183,13 @@ export async function POST(request: NextRequest) {
     // Keep student Firebase sign-in working if optional staff store is not configured.
   }
 
-  return NextResponse.json({ error: verified.error }, { status: 401 });
+  return NextResponse.json(
+    {
+      error: verified.error,
+      notConfigured: Boolean(verified.notConfigured),
+    },
+    { status: 401 },
+  );
 }
 
 export async function DELETE(request: NextRequest) {

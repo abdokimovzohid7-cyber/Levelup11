@@ -29,6 +29,10 @@ import {
 } from "lucide-react";
 import { dispatchOpenGlobalSearch } from "@/app/components/GlobalSearchModal";
 import {
+  buildAdminAuthHeaders,
+  clearMemoryAdminToken,
+} from "@/lib/admin-session-memory";
+import {
   AVATAR_PRESETS,
   AvatarPresetId,
   PORTAL_USER_EVENT,
@@ -83,6 +87,9 @@ export function usePortalAuthState() {
       }
 
       if (saved.role === "instructor") {
+        await auth.authStateReady().catch(() => {});
+        if (!active) return;
+
         if (auth.currentUser && isGoogleAdminEmail(auth.currentUser.email)) {
           if (active) {
             setUser({
@@ -98,6 +105,8 @@ export function usePortalAuthState() {
         try {
           const res = await fetch("/api/auth/admin?session=1", {
             credentials: "same-origin",
+            cache: "no-store",
+            headers: buildAdminAuthHeaders(),
           });
           if (!active) return;
           if (res.ok) {
@@ -504,6 +513,7 @@ export function HeaderProfileControl({
 
   const handleSignOut = () => {
     closeMenu();
+    clearMemoryAdminToken();
     if (user?.role === "instructor") {
       fetch("/api/auth/admin", {
         method: "DELETE",

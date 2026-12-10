@@ -10,6 +10,22 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
+    const isChunkError =
+      error?.name === "ChunkLoadError" ||
+      /ChunkLoadError|Loading chunk .* failed/i.test(error?.message ?? "");
+    if (isChunkError && typeof window !== "undefined") {
+      try {
+        const key = "level-chunk-reload-ts";
+        const last = Number(window.sessionStorage.getItem(key) ?? "0");
+        if (Date.now() - last > 15000) {
+          window.sessionStorage.setItem(key, String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
     console.error("Global error:", error);
   }, [error]);
 
@@ -18,7 +34,7 @@ export default function GlobalError({
       <body>
         <div className="app-error-fallback" role="alert">
           <h2>Sahifada texnik xatolik yuz berdi</h2>
-          <p>Ilova keshini yangilaş uçun sahifani qayta yuklang.</p>
+          <p>Ilova keşini yangilaş uçun sahifani qayta yuklang.</p>
           <button
             type="button"
             className="button-primary"

@@ -12,6 +12,22 @@ export default function AppRouteError({
   reset: () => void;
 }) {
   useEffect(() => {
+    const isChunkError =
+      error?.name === "ChunkLoadError" ||
+      /ChunkLoadError|Loading chunk .* failed/i.test(error?.message ?? "");
+    if (isChunkError && typeof window !== "undefined") {
+      try {
+        const key = "level-chunk-reload-ts";
+        const last = Number(window.sessionStorage.getItem(key) ?? "0");
+        if (Date.now() - last > 15000) {
+          window.sessionStorage.setItem(key, String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
     console.error("App route error:", error);
   }, [error]);
 
@@ -26,7 +42,16 @@ export default function AppRouteError({
         <button
           type="button"
           className="button-primary"
-          onClick={() => reset()}
+          onClick={() => {
+            const isChunkError =
+              error?.name === "ChunkLoadError" ||
+              /ChunkLoadError|Loading chunk .* failed/i.test(error?.message ?? "");
+            if (isChunkError && typeof window !== "undefined") {
+              window.location.reload();
+              return;
+            }
+            reset();
+          }}
         >
           <RotateCcw size={15} /> Qayta uriniş
         </button>

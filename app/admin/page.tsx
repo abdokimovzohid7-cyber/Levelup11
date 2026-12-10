@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { onAuthStateChanged } from "firebase/auth";
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,6 +22,7 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  EyeOff,
   FileSpreadsheet,
   Gift,
   GraduationCap,
@@ -105,12 +107,17 @@ import {
   resetDefaultCourses,
   saveCourses,
   savePaymentSettings,
+  savePortalUser,
   saveQuizAttempts,
   setStudentLifetimeCourseAccess,
   upsertLocalAnnouncement,
   upsertLocalCourseBundle,
   upsertLocalPromoCode,
 } from "@/lib/academy-data";
+import {
+  buildAdminAuthHeaders,
+  setMemoryAdminToken,
+} from "@/lib/admin-session-memory";
 import {
   auth,
   isGoogleAdminEmail,
@@ -347,6 +354,18 @@ function AdminPanelContent() {
   const [teachersLoading, setTeachersLoading] = useState(false);
   const [adminSessionReady, setAdminSessionReady] = useState(false);
   const [adminSessionValid, setAdminSessionValid] = useState(false);
+  const [adminSessionLogin, setAdminSessionLogin] = useState<string | null>(null);
+  const [adminAuthStatus, setAdminAuthStatus] = useState<{
+    configured: boolean;
+    claimed: boolean;
+  }>({ configured: true, claimed: false });
+  const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
+  const [firebaseAdminEmail, setFirebaseAdminEmail] = useState<string | null>(null);
+  const [inlineLogin, setInlineLogin] = useState("");
+  const [inlinePassword, setInlinePassword] = useState("");
+  const [showInlinePassword, setShowInlinePassword] = useState(false);
+  const [inlineAuthLoading, setInlineAuthLoading] = useState(false);
+  const [inlineAuthError, setInlineAuthError] = useState("");
 
   // Payments management state
   const [priceEdits, setPriceEdits] = useState<Record<string, string>>({});
@@ -604,21 +623,52 @@ function AdminPanelContent() {
     setTheme((current) => (current === "light" ? "dark" : "light"));
 
   useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseAdminEmail(
+        fbUser?.email && isGoogleAdminEmail(fbUser.email) ? fbUser.email : null,
+      );
+      setFirebaseAuthReady(true);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
     let active = true;
     async function checkAdminSession() {
       try {
-        const response = await fetch("/api/auth/admin?session=1", {
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-        const data = (await response.json()) as {
+        const [sessionRes, statusRes] = await Promise.all([
+          fetch("/api/auth/admin?session=1", {
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: buildAdminAuthHeaders(),
+          }),
+          fetch("/api/auth/admin", {
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: buildAdminAuthHeaders(),
+          }),
+        ]);
+        const data = (await sessionRes.json().catch(() => ({}))) as {
           authenticated?: boolean;
+          login?: string;
           role?: string;
         };
+        const statusData = (await statusRes.json().catch(() => ({}))) as {
+          configured?: boolean;
+          claimed?: boolean;
+        };
         if (active) {
-          setAdminSessionValid(
-            Boolean(response.ok && data.authenticated && data.role === "admin"),
+          setAdminAuthStatus({
+            configured: Boolean(statusData.configured),
+            claimed: Boolean(statusData.claimed),
+          });
+          const valid = Boolean(
+            sessionRes.ok && data.authenticated && data.role === "admin",
           );
+          setAdminSessionValid(valid);
+          if (valid && typeof data.login === "string" && data.login.trim()) {
+            setAdminSessionLogin(data.login.trim());
+          }
           setAdminSessionReady(true);
         }
       } catch {
@@ -634,13 +684,119 @@ function AdminPanelContent() {
     };
   }, []);
 
+  const handleInlineAdminSubmit = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    setInlineAuthError("");
+    const isInitialClaim =
+      !adminAuthStatus.configured && !adminAuthStatus.claimed;
+    if (inlineLogin.trim().length < 3) {
+      setInlineAuthError("Admin login kamida 3 ta belgidan iborat bölsin.");
+      return;
+    }
+    if (inlinePassword.length < (isInitialClaim ? 6 : 4)) {
+      setInlineAuthError(
+        isInitialClaim
+          ? "Birinçi sozlaşda admin paroli kamida 6 ta belgidan iborat bölişi kerak."
+          : "Admin parolni töliq kiriting.",
+      );
+      return;
+    }
+    setInlineAuthLoading(true);
+    try {
+      const action = isInitialClaim ? "claim" : "verify";
+      const response = await fetch("/api/auth/admin", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          login: inlineLogin.trim(),
+          password: inlinePassword,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        role?: "admin" | "instructor";
+        displayLogin?: string;
+        token?: string;
+        error?: string;
+        notConfigured?: boolean;
+      };
+      if (!response.ok || !data.ok || data.role !== "admin") {
+        if (response.status === 409 && isInitialClaim) {
+          setAdminAuthStatus((prev) => ({ ...prev, claimed: true }));
+        }
+        if (data.notConfigured) {
+          setAdminAuthStatus({ configured: false, claimed: false });
+        }
+        setInlineAuthError(data.error || "Admin login yoki parol notöğri.");
+        return;
+      }
+      const displayName = data.displayLogin ?? inlineLogin.trim();
+      setMemoryAdminToken(data.token ?? null);
+      setAdminSessionLogin(displayName);
+      savePortalUser({
+        name: displayName,
+        contact: displayName,
+        role: "instructor",
+        avatarTheme: "cobalt",
+      });
+      setAdminSessionValid(true);
+      setAdminSessionReady(true);
+      setAdminAuthStatus((prev) => ({ ...prev, claimed: true }));
+      setInlinePassword("");
+    } catch {
+      setInlineAuthError("Serverga ulanib bölmadi. Qaytadan urinib köring.");
+    } finally {
+      setInlineAuthLoading(false);
+    }
+  };
+
+  const handleInlineGoogleAdminSignIn = async () => {
+    setInlineAuthError("");
+    setInlineAuthLoading(true);
+    try {
+      const fbUser = await signInWithGooglePopup();
+      if (!isGoogleAdminEmail(fbUser.email)) {
+        setInlineAuthError(
+          `Bu Google hisob (${fbUser.email ?? ""}) Admin röyxatida yöq.`,
+        );
+        return;
+      }
+      const portalUser = await upsertFirebaseUserProfile(fbUser);
+      savePortalUser({
+        ...portalUser,
+        role: "instructor",
+      });
+      setFirebaseAdminEmail(fbUser.email ?? null);
+      await syncPublicCatalogFromFirestore().catch(() => {});
+      await refreshCloudAdminData();
+    } catch (err) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: string }).code ?? "")
+          : "";
+      if (code.includes("unauthorized-domain")) {
+        setInlineAuthError(
+          "Vercel domeni Firebase Authorized domains bölimiga qöşilmagan. Firebase Console → Authentication → Settings → Authorized domains bölimiga sayt domenini qöşing.",
+        );
+      } else {
+        setInlineAuthError("Google orqali Admin kirişi amalga oşmadi.");
+      }
+    } finally {
+      setInlineAuthLoading(false);
+    }
+  };
+
   const loadTeachers = useCallback(async () => {
     setTeachersLoading(true);
     try {
       const response = await fetch("/api/admin/teachers", {
         credentials: "same-origin",
         cache: "no-store",
-        headers: { "X-Requested-With": "fetch" },
+        headers: buildAdminAuthHeaders({ "X-Requested-With": "fetch" }),
       });
       const data = (await response.json()) as {
         teachers?: Array<{
@@ -680,10 +836,10 @@ function AdminPanelContent() {
       const response = await fetch("/api/admin/teachers", {
         method: "POST",
         credentials: "same-origin",
-        headers: {
+        headers: buildAdminAuthHeaders({
           "Content-Type": "application/json",
           "X-Requested-With": "fetch",
-        },
+        }),
         body: JSON.stringify({
           displayName: teacherName,
           login: teacherLogin,
@@ -718,10 +874,10 @@ function AdminPanelContent() {
       const response = await fetch("/api/admin/teachers", {
         method: "PATCH",
         credentials: "same-origin",
-        headers: {
+        headers: buildAdminAuthHeaders({
           "Content-Type": "application/json",
           "X-Requested-With": "fetch",
-        },
+        }),
         body: JSON.stringify({ login, active }),
       });
       const data = (await response.json()) as { error?: string };
@@ -1871,9 +2027,9 @@ function AdminPanelContent() {
       </header>
 
       <div className="portal-container section-wrap admin-container">
-        {!hydrated || (user?.role === "instructor" && !adminSessionReady) ? (
+        {!hydrated || !adminSessionReady || !firebaseAuthReady ? (
           <div className="portal-loading">Admin paneli yuklanmoqda...</div>
-        ) : !user || user.role !== "instructor" || (!adminSessionValid && !isGoogleAdminEmail(auth.currentUser?.email)) ? (
+        ) : (!adminSessionValid && !firebaseAdminEmail) ? (
           <section className="portal-auth-layout" aria-label="Admin paneliga kiriş">
             <div className="portal-auth-intro">
               <div className="section-kicker">LEVEL ACADEMY / ADMIN PANELI</div>
@@ -1904,22 +2060,96 @@ function AdminPanelContent() {
             </div>
 
             <div className="portal-auth-card">
-              <h2>Admin hisobiga kiriş</h2>
+              <h2>
+                {!adminAuthStatus.configured && !adminAuthStatus.claimed
+                  ? "Admin hisobini birinçi marta sozlaş"
+                  : "Admin hisobiga kiriş"}
+              </h2>
               <p className="portal-auth-note">
-                Admin paneliga kiriş uçun maxsus admin login va parol bilan
-                kiring. Dars yuklaş uçun esa alohida <strong>Ustoz paneli</strong>{" "}
-                mavjud.
+                {!adminAuthStatus.configured && !adminAuthStatus.claimed
+                  ? "Serverda ADMIN_LOGIN va ADMIN_PASSWORD hali belgilanmagan. Hozir birinçi admin login/parolini örnating (Vercel’da doimiy saqlanişi uçun Settings → Environment Variables bölimiga ham qöşing) yoki Google Admin orqali kiring."
+                  : "Admin paneliga kiriş uçun maxsus admin login va parolingizni kiriting yoki Admin Google hisobingiz bilan davom eting."}
               </p>
 
-              <div className="portal-gate-actions">
-                <Link
-                  href="/login"
+              <form onSubmit={handleInlineAdminSubmit} className="admin-inline-auth-form">
+                <label className="enroll-field">
+                  <span>Admin login</span>
+                  <input
+                    type="text"
+                    value={inlineLogin}
+                    onChange={(e) => {
+                      setInlineLogin(e.target.value);
+                      setInlineAuthError("");
+                    }}
+                    placeholder="Admin loginingiz"
+                    autoComplete="username"
+                    required
+                  />
+                </label>
+
+                <label className="enroll-field">
+                  <span>Admin parol</span>
+                  <div className="auth-input-icon-wrap">
+                    <input
+                      type={showInlinePassword ? "text" : "password"}
+                      value={inlinePassword}
+                      onChange={(e) => {
+                        setInlinePassword(e.target.value);
+                        setInlineAuthError("");
+                      }}
+                      placeholder={
+                        !adminAuthStatus.configured && !adminAuthStatus.claimed
+                          ? "Kamida 6 ta belgi"
+                          : "Admin parolingiz"
+                      }
+                      autoComplete="current-password"
+                      className="pr-11"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="auth-pass-toggle"
+                      onClick={() => setShowInlinePassword((prev) => !prev)}
+                      aria-label={
+                        showInlinePassword ? "Parolni yaşiriş" : "Parolni körsatiş"
+                      }
+                    >
+                      {showInlinePassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </label>
+
+                {inlineAuthError && (
+                  <div className="auth-error-box" role="alert">
+                    <p>{inlineAuthError}</p>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={inlineAuthLoading}
                   className="button-primary auth-animated-btn"
                 >
                   <ShieldCheck size={16} className="btn-icon-pop" />
-                  Admin paneliga kiriş
+                  {inlineAuthLoading
+                    ? "Tekşirilmoqda..."
+                    : !adminAuthStatus.configured && !adminAuthStatus.claimed
+                      ? "Admin hisobini faollaştiriş"
+                      : "Admin paneliga kiriş"}
                   <ArrowRight size={16} className="btn-icon-shift" />
-                </Link>
+                </button>
+              </form>
+
+              <div className="portal-gate-actions" style={{ marginTop: "12px" }}>
+                <button
+                  type="button"
+                  disabled={inlineAuthLoading}
+                  onClick={handleInlineGoogleAdminSignIn}
+                  className="google-auth-btn auth-animated-btn"
+                >
+                  <Cloud size={16} />
+                  Google Admin bilan kiriş
+                </button>
                 <Link
                   href="/portal"
                   className="header-login auth-animated-btn"
@@ -1936,7 +2166,7 @@ function AdminPanelContent() {
             <div className="admin-hero-bar">
               <div>
                 <span className="section-kicker">
-                  ADMIN PANELI · {user.name}
+                  ADMIN PANELI · {user?.name || adminSessionLogin || firebaseAdminEmail || "Admin"}
                 </span>
                 <h1>Akademiya boşqaruv markazi</h1>
                 <p>

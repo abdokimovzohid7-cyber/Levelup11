@@ -33,5 +33,11 @@ export default function nextConfig(phase: string): NextConfig {
       optimizePackageImports: ["lucide-react"],
       devtoolSegmentExplorer: false,
     },
+    webpack: (config, { dev }) => {
+      if (dev && config.output) {
+        config.output.chunkLoadTimeout = 240000;
+      }
+      return config;
+    },
   };
 }
