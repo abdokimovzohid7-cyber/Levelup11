@@ -5,6 +5,15 @@ export default function nextConfig(phase: string): NextConfig {
   return {
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next",
     output: "standalone",
+    // Ensure Firebase Admin's dynamically loaded server dependencies are included
+    // in the standalone output used by Render.
+    outputFileTracingIncludes: {
+      "/*": [
+        "./node_modules/firebase-admin/**/*",
+        "./node_modules/@google-cloud/firestore/**/*",
+        "./node_modules/google-auth-library/**/*",
+      ],
+    },
     productionBrowserSourceMaps: false,
     images: {
       unoptimized: true,
