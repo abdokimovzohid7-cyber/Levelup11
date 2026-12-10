@@ -431,10 +431,12 @@ export default function WinterCourierGame() {
       {/* Top HUD Bar */}
       <header className="wg-hud-top">
         <div className="wg-hud-left">
-          <Link href="/" className="wg-hud-pill wg-back-link">
-            <ArrowLeft size={16} />
-            <span>Saytga</span>
-          </Link>
+          {hud.phase !== "playing" && (
+            <Link href="/" className="wg-hud-pill wg-back-link">
+              <ArrowLeft size={16} />
+              <span>Saytga</span>
+            </Link>
+          )}
 
           <div className="wg-hud-pill wg-wallet-pill" title="Jami şirinliklaringiz">
             <Candy size={16} className="wg-gold-icon" />
@@ -770,6 +772,11 @@ export default function WinterCourierGame() {
                 <Tag size={16} />
                 <span>Promokod oliş ({wallet?.coins ?? 0})</span>
               </button>
+
+              <Link href="/" className="wg-secondary-cta wg-return-home-cta">
+                <ArrowLeft size={16} />
+                <span>Sahifaga qaytiş</span>
+              </Link>
             </div>
           </div>
         </div>

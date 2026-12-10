@@ -23072,6 +23072,7 @@ html[data-theme="dark"] .profile-settings-window {
   padding: 13px 20px;
   border-radius: 14px;
   font: 800 14px/1 'Manrope', sans-serif;
+  text-decoration: none;
   cursor: pointer;
   transition: transform 0.16s ease, filter 0.16s ease;
 }
