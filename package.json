@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node -e \"require('fs').rmSync('.next-dev',{recursive:true,force:true});\" && NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=1536\" next dev -p 3000 -H 0.0.0.0",
-    "build": "NODE_ENV=production NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=1536\" next build && node -e \"const fs=require('fs');if(fs.existsSync('public'))fs.cpSync('public','.next/standalone/public',{recursive:true});if(fs.existsSync('.next/static'))fs.cpSync('.next/static','.next/standalone/.next/static',{recursive:true});\"",
+    "build": "NODE_ENV=production NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=1536\" next build && node -e \"const fs=require('fs');if(fs.existsSync('public'))fs.cpSync('public','.next/standalone/public',{recursive:true});if(fs.existsSync('.next/static'))fs.cpSync('.next/static','.next/standalone/.next/static',{recursive:true});const ga='node_modules/google-auth-library';if(fs.existsSync(ga)){fs.mkdirSync('.next/standalone/node_modules',{recursive:true});fs.cpSync(ga,'.next/standalone/node_modules/google-auth-library',{recursive:true});}\"",
     "start": "node .next/standalone/server.js",
     "lint": "eslint"
   },
