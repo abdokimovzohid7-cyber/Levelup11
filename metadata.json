@@ -1,0 +1,6 @@
+{
+  "name": "LEVEL Academy",
+  "description": "Kelajak sari yangi ufqlarga yöl oçuvçi zamonaviy anime-ilhomlantirilgan ta’lim platformasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

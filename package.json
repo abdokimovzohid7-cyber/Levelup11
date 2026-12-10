@@ -1,0 +1,35 @@
+{
+  "name": "anime-academy",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node -e \"require('fs').rmSync('.next-dev',{recursive:true,force:true});\" && NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=1536\" next dev -p 3000 -H 0.0.0.0",
+    "build": "NODE_ENV=production NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=1536\" next build && node -e \"const fs=require('fs');if(fs.existsSync('public'))fs.cpSync('public','.next/standalone/public',{recursive:true});if(fs.existsSync('.next/static'))fs.cpSync('.next/static','.next/standalone/.next/static',{recursive:true});\"",
+    "start": "node .next/standalone/server.js",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@types/qrcode": "^1.5.6",
+    "@types/three": "^0.187.0",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.6.0",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^0.468.0",
+    "next": "15.5.9",
+    "qrcode": "^1.5.4",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.9",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}

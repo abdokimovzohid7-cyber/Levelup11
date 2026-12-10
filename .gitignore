@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.next-dev/
+out/
+build/
+coverage/
+.aistudio/
+*.tsbuildinfo
+.env*
+!.env.example
+.DS_Store
+*.log

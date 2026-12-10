@@ -1,0 +1,1373 @@
+{
+  "entities": {
+    "Course": {
+      "title": "Course",
+      "description": "Public course catalog entry managed by LEVEL Academy admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "fullDescription": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1600
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250000
+        },
+        "iconKey": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "duration": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "level": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "format": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "oneTimePrice": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "comingSoon": {
+          "type": "boolean"
+        },
+        "trialVideoTitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "trialVideoDescription": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "trialVideoSourceType": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "trialVideoRef": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "trialVideoFileName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "outcomes": {
+          "type": "array"
+        },
+        "modules": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "title",
+        "tag",
+        "description",
+        "fullDescription",
+        "image",
+        "duration",
+        "level",
+        "format",
+        "oneTimePrice",
+        "comingSoon",
+        "outcomes",
+        "modules",
+        "updatedAt"
+      ]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Course lesson module including curriculum info, video reference, and 20-question quiz.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "moduleNumber": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "shortDescription": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["preparing", "ready"]
+        },
+        "videoSourceType": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "videoRef": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "videoFileName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "questions": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "courseId",
+        "moduleNumber",
+        "title",
+        "shortDescription",
+        "status",
+        "videoRef",
+        "questions",
+        "updatedAt"
+      ]
+    },
+    "LessonComment": {
+      "title": "LessonComment",
+      "description": "Student question and instructor reply under a specific lesson.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["student", "instructor"]
+        },
+        "authorAvatarTheme": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1000
+        },
+        "replyText": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "repliedByName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "repliedAt": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "lessonId",
+        "courseId",
+        "authorUid",
+        "authorName",
+        "authorRole",
+        "message",
+        "replyText",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicUserProfile": {
+      "title": "PublicUserProfile",
+      "description": "Non-PII display profile and admin-managed lifetime course entitlements.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "instructor"]
+        },
+        "courseId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "purchasedCourseIds": {
+          "type": "array"
+        },
+        "avatarTheme": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "referralCode": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "referredByCode": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "redeemedGiftCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "role",
+        "purchasedCourseIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateUserInfo": {
+      "title": "PrivateUserInfo",
+      "description": "Isolated PII document storing user email, phone/Telegram contact, and learning goal.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "contact": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "goal": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "contact",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LessonProgress": {
+      "title": "LessonProgress",
+      "description": "Per-lesson video resume timestamp, completion state, and best quiz score for a user.",
+      "type": "object",
+      "properties": {
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "watchedSeconds": {
+          "type": "number"
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "completedVideo": {
+          "type": "boolean"
+        },
+        "bestQuizScore": {
+          "type": "number"
+        },
+        "quizCompleted": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "lessonId",
+        "courseId",
+        "ownerUid",
+        "watchedSeconds",
+        "durationSeconds",
+        "completedVideo",
+        "bestQuizScore",
+        "quizCompleted",
+        "updatedAt"
+      ]
+    },
+    "PaymentConfig": {
+      "title": "PaymentConfig",
+      "description": "Public checkout provider switches and payment destination details managed by admin.",
+      "type": "object",
+      "properties": {
+        "lifetimeNote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "adminTelegram": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "cardNumber": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "cardHolder": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "uzcardCardNumber": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "humoCardNumber": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "visaCardNumber": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "paymeEnabled": { "type": "boolean" },
+        "clickEnabled": { "type": "boolean" },
+        "paynetEnabled": { "type": "boolean" },
+        "humoEnabled": { "type": "boolean" },
+        "uzcardEnabled": { "type": "boolean" },
+        "visaEnabled": { "type": "boolean" },
+        "cardEnabled": { "type": "boolean" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "lifetimeNote",
+        "adminTelegram",
+        "cardNumber",
+        "cardHolder",
+        "uzcardCardNumber",
+        "humoCardNumber",
+        "paymeEnabled",
+        "clickEnabled",
+        "paynetEnabled",
+        "humoEnabled",
+        "uzcardEnabled",
+        "cardEnabled",
+        "updatedAt"
+      ]
+    },
+    "PaymentOrder": {
+      "title": "PaymentOrder",
+      "description": "Course purchase order submitted with payment provider selection and optional receipt screenshot.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "studentContact": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "courseTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amountText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "amountValue": {
+          "type": "number"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["humo", "visa", "click", "payme", "paynet", "uzcard", "karta", "naqd", "admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "rejected"]
+        },
+        "receiptDataUrl": {
+          "type": "string",
+          "maxLength": 380000
+        },
+        "receiptFileName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "promoCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "discountPercent": {
+          "type": "number"
+        },
+        "originalAmountText": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "referralCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "referrerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "referralBonusSom": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "bundleCourseIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "isGift": {
+          "type": "boolean"
+        },
+        "giftRecipientName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "giftMessage": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "generatedGiftCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "studentId",
+        "studentName",
+        "studentContact",
+        "courseId",
+        "courseTitle",
+        "amountText",
+        "amountValue",
+        "method",
+        "status",
+        "receiptDataUrl",
+        "receiptFileName",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Course completion certificate generated when a student completes course lessons and quizzes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "courseTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "averageScore": {
+          "type": "number"
+        },
+        "completedLessons": {
+          "type": "number"
+        },
+        "totalLessons": {
+          "type": "number"
+        },
+        "certificateCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "issuedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "studentName",
+        "courseId",
+        "courseTitle",
+        "averageScore",
+        "completedLessons",
+        "totalLessons",
+        "certificateCode",
+        "issuedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicit admin UID allowlist document for RBAC lookup.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Admin-managed promotional discount codes applicable during course checkout.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "discountPercent": {
+          "type": "number"
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "singleUse": {
+          "type": "boolean"
+        },
+        "usedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "usedOrderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "source": {
+          "type": "string",
+          "enum": ["admin", "winter_game"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "discountPercent",
+        "courseId",
+        "description",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CourseReview": {
+      "title": "CourseReview",
+      "description": "Student star ratings (1-5) and written course reviews.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "authorAvatarTheme": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "rating": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 800
+        },
+        "verifiedPurchase": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "courseId",
+        "authorUid",
+        "authorName",
+        "rating",
+        "comment",
+        "verifiedPurchase",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "In-app notifications for payment status, instructor replies, new lessons, and referral rewards.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "enum": ["payment", "reply", "lesson", "referral", "system"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 400
+        },
+        "href": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "type",
+        "title",
+        "message",
+        "href",
+        "read",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LessonBookmark": {
+      "title": "LessonBookmark",
+      "description": "Student saved lesson bookmark for quick study resumption.",
+      "type": "object",
+      "properties": {
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "lessonTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "lessonId",
+        "courseId",
+        "ownerUid",
+        "lessonTitle",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "Public non-PII referral code record tracking invitee discount and referrer bonus credits.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "discountPercent": {
+          "type": "number"
+        },
+        "usageCount": {
+          "type": "number"
+        },
+        "bonusBalanceSom": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "ownerUid",
+        "ownerName",
+        "discountPercent",
+        "usageCount",
+        "bonusBalanceSom",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserGamification": {
+      "title": "UserGamification",
+      "description": "PII-free student XP, level, daily learning streak, earned badges, and public leaderboard entry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "avatarTheme": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "xp": {
+          "type": "number"
+        },
+        "level": {
+          "type": "number"
+        },
+        "streakDays": {
+          "type": "number"
+        },
+        "longestStreak": {
+          "type": "number"
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "lessonsCompleted": {
+          "type": "number"
+        },
+        "quizzesPassed": {
+          "type": "number"
+        },
+        "perfectQuizzes": {
+          "type": "number"
+        },
+        "certificatesCount": {
+          "type": "number"
+        },
+        "streakBonusXp": {
+          "type": "number"
+        },
+        "badges": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "xp",
+        "level",
+        "streakDays",
+        "longestStreak",
+        "lastActiveDate",
+        "lessonsCompleted",
+        "quizzesPassed",
+        "perfectQuizzes",
+        "certificatesCount",
+        "streakBonusXp",
+        "badges",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BroadcastAnnouncement": {
+      "title": "BroadcastAnnouncement",
+      "description": "Admin platform-wide or course-targeted broadcast announcements delivered to student notification bells.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "href": { "type": "string", "maxLength": 180 },
+        "audience": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "href", "audience", "active", "createdByName", "createdAt", "updatedAt"]
+    },
+    "GiftVoucher": {
+      "title": "GiftVoucher",
+      "description": "Pre-paid single-use gift certificate code unlocking one or more courses upon redemption.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "courseIds": { "type": "array", "items": { "type": "string" } },
+        "courseTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "recipientName": { "type": "string", "maxLength": 100 },
+        "message": { "type": "string", "maxLength": 240 },
+        "buyerUid": { "type": "string", "maxLength": 128 },
+        "buyerName": { "type": "string", "maxLength": 100 },
+        "orderId": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["active", "redeemed"] },
+        "redeemedByUid": { "type": "string", "maxLength": 128 },
+        "redeemedByName": { "type": "string", "maxLength": 100 },
+        "redeemedAt": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "courseId", "courseIds", "courseTitle", "status", "createdAt", "updatedAt"]
+    },
+    "CourseBundle": {
+      "title": "CourseBundle",
+      "description": "Discounted multi-course learning bundle managed by administrators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "badge": { "type": "string", "maxLength": 40 },
+        "courseIds": { "type": "array", "items": { "type": "string" } },
+        "discountPercent": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "subtitle", "badge", "courseIds", "discountPercent", "active", "createdAt", "updatedAt"]
+    },
+    "CourseForumPost": {
+      "title": "CourseForumPost",
+      "description": "Course-scoped student discussion post with topic tag, upvote count, and reply counter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "authorRole": { "type": "string", "enum": ["student", "instructor"] },
+        "authorAvatarTheme": { "type": "string", "maxLength": 32 },
+        "topicTag": { "type": "string", "enum": ["Tajriba", "Maslahat", "Resurs", "Savol"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 3, "maxLength": 2000 },
+        "likesCount": { "type": "number" },
+        "repliesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "authorUid", "authorName", "authorRole", "topicTag", "title", "body", "likesCount", "repliesCount", "createdAt", "updatedAt"]
+    },
+    "CourseForumReply": {
+      "title": "CourseForumReply",
+      "description": "Threaded reply inside a course forum post subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "authorRole": { "type": "string", "enum": ["student", "instructor"] },
+        "authorAvatarTheme": { "type": "string", "maxLength": 32 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "postId", "courseId", "authorUid", "authorName", "authorRole", "body", "createdAt", "updatedAt"]
+    },
+    "CorporateRequest": {
+      "title": "CorporateRequest",
+      "description": "Team/organization bulk license request with volume discount and issued seat vouchers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "organizationName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "contactName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "contactPhone": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "courseTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "seatsCount": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "estimatedTotalSom": { "type": "number" },
+        "note": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["new", "contacted", "approved"] },
+        "voucherCodes": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "organizationName", "contactName", "contactPhone", "courseId", "courseTitle", "seatsCount", "discountPercent", "estimatedTotalSom", "status", "voucherCodes", "createdAt", "updatedAt"]
+    },
+    "CustomQuizQuestion": {
+      "title": "CustomQuizQuestion",
+      "description": "Custom interactive quiz question authored by instructors or administrators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "prompt": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "options": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 240 },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "correctIndex": { "type": "number", "minimum": 0, "maximum": 3 },
+        "explanation": { "type": "string", "maxLength": 500 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "active": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["instructor", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "courseId", "prompt", "options", "correctIndex", "explanation", "difficulty", "active", "authorUid", "authorName", "authorRole", "createdAt", "updatedAt"]
+    },
+    "WinterGameWallet": {
+      "title": "WinterGameWallet",
+      "description": "Persisted Yangi Yil Kuryeri 3D sweets balance, run statistics, and redeemed 3%–20% personal promo coupons scoped to a user.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "coins": { "type": "number", "minimum": 0, "maximum": 500000 },
+        "totalCoinsEarned": { "type": "number", "minimum": 0, "maximum": 5000000 },
+        "bestScore": { "type": "number", "minimum": 0, "maximum": 10000000 },
+        "bestRunCoins": { "type": "number", "minimum": 0, "maximum": 50000 },
+        "totalRuns": { "type": "number", "minimum": 0, "maximum": 100000 },
+        "totalDeliveries": { "type": "number", "minimum": 0, "maximum": 1000000 },
+        "dailyRunsDate": { "type": "string", "maxLength": 20 },
+        "dailyRunsUsed": { "type": "number", "minimum": 0, "maximum": 100 },
+        "dailyBonusRunsEarned": { "type": "number", "minimum": 0, "maximum": 50 },
+        "snowmanBonusDate": { "type": "string", "maxLength": 20 },
+        "shareBonusDate": { "type": "string", "maxLength": 20 },
+        "firstRunBonusClaimed": { "type": "boolean" },
+        "soundEnabled": { "type": "boolean" },
+        "redeemedCoupons": { "type": "array", "maxItems": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid", "coins", "totalCoinsEarned", "bestScore", "bestRunCoins",
+        "totalRuns", "totalDeliveries", "dailyRunsDate", "dailyRunsUsed",
+        "dailyBonusRunsEarned", "snowmanBonusDate", "firstRunBonusClaimed",
+        "soundEnabled", "redeemedCoupons", "createdAt", "updatedAt"
+      ]
+    },
+    "WinterGameLeaderboardEntry": {
+      "title": "WinterGameLeaderboardEntry",
+      "description": "PII-free public TOP-10 leaderboard record for Yangi Yil Kuryeri 3D.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "avatarTheme": { "type": "string", "maxLength": 32 },
+        "bestScore": { "type": "number", "minimum": 0, "maximum": 10000000 },
+        "totalDeliveries": { "type": "number", "minimum": 0, "maximum": 1000000 },
+        "totalRuns": { "type": "number", "minimum": 0, "maximum": 100000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "displayName", "avatarTheme", "bestScore",
+        "totalDeliveries", "totalRuns", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Explicit admin role records checked by isAdmin()."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Public course catalog and trial video metadata."
+    },
+    "/courses/{courseId}/forumPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CourseForumPost" },
+      "description": "Course-level student discussion forum posts."
+    },
+    "/courses/{courseId}/forumPosts/{postId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/CourseForumReply" },
+      "description": "Replies nested under a course forum discussion post."
+    },
+    "/courseBundles/{bundleId}": {
+      "schema": { "$ref": "#/entities/CourseBundle" },
+      "description": "Discounted multi-course bundles."
+    },
+    "/announcements/{annId}": {
+      "schema": { "$ref": "#/entities/BroadcastAnnouncement" },
+      "description": "Admin broadcast announcements merged into user notifications."
+    },
+    "/giftVouchers/{code}": {
+      "schema": { "$ref": "#/entities/GiftVoucher" },
+      "description": "Single-use course gift voucher codes."
+    },
+    "/corporateRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/CorporateRequest" },
+      "description": "B2B/team bulk license requests and generated vouchers."
+    },
+    "/quizQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/CustomQuizQuestion" },
+      "description": "Instructor and admin managed interactive quiz questions."
+    },
+    "/courseReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/CourseReview" },
+      "description": "Public course ratings and reviews authored by students."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Course lessons, video sources, and 20-question quizzes."
+    },
+    "/lessons/{lessonId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/LessonComment" },
+      "description": "Student Q&A questions and instructor replies scoped to a lesson."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PublicUserProfile" },
+      "description": "User display profile and admin-managed lifetime course entitlements."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/PrivateUserInfo" },
+      "description": "Private PII record isolated from non-owners."
+    },
+    "/users/{userId}/progress/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Video resume seconds, completion state, and quiz score per lesson."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "User in-app notification inbox."
+    },
+    "/users/{userId}/bookmarks/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonBookmark" },
+      "description": "Saved lesson bookmarks scoped to a user."
+    },
+    "/users/{userId}/game/winter": {
+      "schema": { "$ref": "#/entities/WinterGameWallet" },
+      "description": "User's persisted Winter 3D Game sweets wallet and redeemed New Year promo codes."
+    },
+    "/referrals/{refCode}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "Referral code directory and admin-credited referral bonus balances."
+    },
+    "/paymentConfig/public": {
+      "schema": { "$ref": "#/entities/PaymentConfig" },
+      "description": "Public payment method switches and transfer details."
+    },
+    "/paymentOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/PaymentOrder" },
+      "description": "Submitted payment orders and compressed receipt screenshots."
+    },
+    "/certificates/{certId}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Earned course completion certificates."
+    },
+    "/certificateVerifications/{certCode}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Public exact-code lookup document for QR certificate verification (no list access)."
+    },
+    "/promoCodes/{promoId}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Active discount promo codes managed by administrators."
+    },
+    "/gamification/{uid}": {
+      "schema": { "$ref": "#/entities/UserGamification" },
+      "description": "PII-free student XP, levels, daily streaks, badges, and public leaderboard rankings."
+    },
+    "/winterGameLeaderboard/{uid}": {
+      "schema": { "$ref": "#/entities/WinterGameLeaderboardEntry" },
+      "description": "PII-free public TOP-10 rankings for the Winter 3D Courier mini-game."
+    }
+  }
+}
