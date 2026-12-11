@@ -209,6 +209,70 @@ export default function Home() {
     window.localStorage.setItem("level-academy-theme", theme);
   }, [theme]);
 
+  // Smooth scroll-reveal for sections & staggered cards (GPU-accelerated, respects reduced motion)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const nodes = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-reveal]"),
+    );
+    if (nodes.length === 0) return;
+
+    const prefersReduced = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (prefersReduced || typeof IntersectionObserver === "undefined") {
+      nodes.forEach((el) => el.classList.add("is-revealed"));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-revealed");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08, rootMargin: "0px 0px -32px 0px" },
+    );
+
+    nodes.forEach((el) => {
+      if (el.classList.contains("is-revealed")) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.96) {
+        el.classList.add("is-revealed");
+      } else {
+        observer.observe(el);
+      }
+    });
+
+    return () => observer.disconnect();
+  }, [activeBundles.length, filteredCourses.length]);
+
+  const handleCardTiltMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === "touch") return;
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    const ry = ((px - 0.5) * 9).toFixed(2);
+    const rx = ((0.5 - py) * 7.5).toFixed(2);
+    el.style.setProperty("--tilt-rx", `${rx}deg`);
+    el.style.setProperty("--tilt-ry", `${ry}deg`);
+    el.style.setProperty("--shine-x", `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty("--shine-y", `${(py * 100).toFixed(1)}%`);
+  };
+
+  const handleCardTiltLeave = (e: React.PointerEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    el.style.setProperty("--tilt-rx", "0deg");
+    el.style.setProperty("--tilt-ry", "0deg");
+    el.style.setProperty("--shine-x", "50%");
+    el.style.setProperty("--shine-y", "50%");
+  };
+
   const isMarqueeLoopActive = filteredCourses.length > 2 && !normalizedQuery;
 
   useEffect(() => {
@@ -636,7 +700,7 @@ export default function Home() {
         </a>
       </section>
 
-      <section className="intro section-wrap" id="about">
+      <section className="intro section-wrap reveal-block" id="about" data-reveal="up">
         <div className="section-kicker">01 / BIZNING FALSAFAMIZ</div>
         <div className="intro-content">
           <h2>
@@ -656,7 +720,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="courses section-wrap" id="courses">
+      <section className="courses section-wrap reveal-block" id="courses" data-reveal="up">
         <div className="section-heading">
           <div>
             <div className="section-kicker">02 / ÖZ YÖLINGIZNI TOPING</div>
@@ -837,9 +901,11 @@ export default function Home() {
 
                           return (
                             <article
-                              className={`course-marquee-card${course.comingSoon ? " is-soon" : ""}`}
+                              className={`course-marquee-card tilt-card${course.comingSoon ? " is-soon" : ""}`}
                               key={`${copyIdx}-${course.id}`}
                               aria-hidden={copyIdx === 1}
+                              onPointerMove={handleCardTiltMove}
+                              onPointerLeave={handleCardTiltLeave}
                             >
                               <Link
                                 href={`/courses/${course.id}`}
@@ -941,8 +1007,10 @@ export default function Home() {
 
                     return (
                       <article
-                        className={`course-marquee-card${course.comingSoon ? " is-soon" : ""}`}
+                        className={`course-marquee-card tilt-card${course.comingSoon ? " is-soon" : ""}`}
                         key={`static-${course.id}`}
+                        onPointerMove={handleCardTiltMove}
+                        onPointerLeave={handleCardTiltLeave}
                       >
                         <Link
                           href={`/courses/${course.id}`}
@@ -1246,7 +1314,7 @@ export default function Home() {
       </section>
 
       {activeBundles.length > 0 && (
-        <section className="bundles-section section-wrap" id="bundles">
+        <section className="bundles-section section-wrap reveal-block" id="bundles" data-reveal="up">
           <div className="section-heading">
             <div>
               <div className="section-kicker">03 / SUPER TOPLAMLAR</div>
@@ -1260,10 +1328,16 @@ export default function Home() {
           </div>
 
           <div className="bundles-grid">
-            {activeBundles.map((bundle) => {
+            {activeBundles.map((bundle, bundleIdx) => {
               const pricing = computeBundlePricing(bundle, courses);
               return (
-                <article key={bundle.id} className="bundle-card">
+                <article
+                  key={bundle.id}
+                  className={`bundle-card tilt-card reveal-block reveal-stagger-${Math.min(bundleIdx + 1, 5)}`}
+                  data-reveal="card"
+                  onPointerMove={handleCardTiltMove}
+                  onPointerLeave={handleCardTiltLeave}
+                >
                   <div className="bundle-card-top">
                     <span className="bundle-badge">
                       <Layers size={13} /> {bundle.badge}
@@ -1307,7 +1381,7 @@ export default function Home() {
         </section>
       )}
 
-      <section className="corporate-section section-wrap" id="corporate">
+      <section className="corporate-section section-wrap reveal-block" id="corporate" data-reveal="up">
         <div className="corporate-compact-card">
           <div className="corporate-compact-main">
             <div className="section-kicker">04 / KORPORATIV TA’LIM VA JAMOAVIY XARID</div>
@@ -1347,12 +1421,13 @@ export default function Home() {
       </section>
 
       <section
-        className="platform-features-section section-wrap"
+        className="platform-features-section section-wrap reveal-block"
         aria-labelledby="platform-features-title"
+        data-reveal="up"
       >
         <div className="platform-features-heading">
           <div>
-            <div className="section-kicker">05 / BILIMDAN NATIJAGACHA</div>
+            <div className="section-kicker">05 / BILIMDAN NATIJAGAÇA</div>
             <h2 id="platform-features-title">
               Örganing. Rivojlaning. <span>Natijangizni köring.</span>
             </h2>
@@ -1366,7 +1441,13 @@ export default function Home() {
           </span>
         </div>
         <div className="platform-features-grid">
-          <Link href="/leaderboard" className="platform-feature-card feature-leaderboard">
+          <Link
+            href="/leaderboard"
+            className="platform-feature-card feature-leaderboard tilt-card reveal-block reveal-stagger-1"
+            data-reveal="card"
+            onPointerMove={handleCardTiltMove}
+            onPointerLeave={handleCardTiltLeave}
+          >
             <span className="platform-feature-icon">
               <Trophy size={23} />
             </span>
@@ -1380,7 +1461,13 @@ export default function Home() {
               Reytingni köriş <ArrowRight size={15} />
             </span>
           </Link>
-          <Link href="/xp" className="platform-feature-card feature-xp">
+          <Link
+            href="/xp"
+            className="platform-feature-card feature-xp tilt-card reveal-block reveal-stagger-2"
+            data-reveal="card"
+            onPointerMove={handleCardTiltMove}
+            onPointerLeave={handleCardTiltLeave}
+          >
             <span className="platform-feature-icon">
               <Zap size={23} />
             </span>
@@ -1394,7 +1481,13 @@ export default function Home() {
               Progressni köriş <ArrowRight size={15} />
             </span>
           </Link>
-          <Link href="/quiz" className="platform-feature-card feature-quiz">
+          <Link
+            href="/quiz"
+            className="platform-feature-card feature-quiz tilt-card reveal-block reveal-stagger-3"
+            data-reveal="card"
+            onPointerMove={handleCardTiltMove}
+            onPointerLeave={handleCardTiltLeave}
+          >
             <span className="platform-feature-icon">
               <BrainCircuit size={23} />
             </span>
@@ -1408,7 +1501,13 @@ export default function Home() {
               Testni boşlaş <ArrowRight size={15} />
             </span>
           </Link>
-          <Link href="/certificates" className="platform-feature-card feature-certificate">
+          <Link
+            href="/certificates"
+            className="platform-feature-card feature-certificate tilt-card reveal-block reveal-stagger-4"
+            data-reveal="card"
+            onPointerMove={handleCardTiltMove}
+            onPointerLeave={handleCardTiltLeave}
+          >
             <span className="platform-feature-icon">
               <Award size={23} />
             </span>
@@ -1422,7 +1521,13 @@ export default function Home() {
               Sertifikatlarni köriş <ArrowRight size={15} />
             </span>
           </Link>
-          <Link href="/winter-game" className="platform-feature-card feature-winter-game">
+          <Link
+            href="/winter-game"
+            className="platform-feature-card feature-winter-game tilt-card reveal-block reveal-stagger-5"
+            data-reveal="card"
+            onPointerMove={handleCardTiltMove}
+            onPointerLeave={handleCardTiltLeave}
+          >
             <span className="platform-feature-icon">
               <Gamepad2 size={23} />
             </span>
@@ -1439,7 +1544,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="join section-wrap" id="experience">
+      <section className="join section-wrap reveal-block" id="experience" data-reveal="up">
         <span id="join" className="section-anchor-offset" aria-hidden="true" />
         <div className="join-card experience-unified-card">
           <div className="join-copy">

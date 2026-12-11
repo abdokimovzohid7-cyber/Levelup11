@@ -5,14 +5,20 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   CalendarClock,
   Candy,
   Check,
   Copy,
   Crown,
+  Flame,
+  Gauge,
   Gift,
   Heart,
+  Lock,
+  Magnet,
   PackageCheck,
+  Palette,
   Play,
   RotateCcw,
   Share2,
@@ -40,16 +46,24 @@ import {
   mountWinterCourierScene,
 } from "@/lib/winter-courier-scene";
 import {
+  SLEIGH_SKINS,
+  SleighSkinId,
+  WINTER_GAME_BADGES,
   WINTER_PROMO_TIERS,
+  WinterGameBadgeDefinition,
   WinterGameLeaderboardEntry,
   getActiveGameCoupons,
+  getEarnedWinterBadgesFromStats,
   getJan1CountdownInfo,
   getRemainingDailyCoinRuns,
+  getWalletBadgeProgress,
   grantShareBonusRun,
   loadLocalWinterLeaderboard,
+  loadWinterGameWallet,
   recordWinterGameRunResult,
   redeemCoinsForPromoTier,
   toggleWinterGameSoundPref,
+  unlockOrSelectSleighSkin,
 } from "@/lib/winter-game-store";
 
 const INITIAL_HUD: CourierHudSnapshot = {
@@ -58,14 +72,21 @@ const INITIAL_HUD: CourierHudSnapshot = {
   score: 0,
   coinsCollected: 0,
   deliveries: 0,
+  vipDeliveries: 0,
   combo: 1,
+  maxCombo: 1,
   comboTimer: 0,
+  comboMaxTimer: 6.5,
   shields: 3,
   maxShields: 3,
   boostTimer: 0,
+  magnetTimer: 0,
+  turboCharge: 0,
+  turboTimer: 0,
   speedKmh: 91,
   dropCooldownRatio: 0,
   reticleLocked: false,
+  isCountdownUrgent: false,
   lastEventLabel: null,
 };
 
@@ -76,27 +97,50 @@ export default function WinterCourierGame() {
   const dragRef = useRef<{
     active: boolean;
     pointerId: number;
+    originX: number;
+    originY: number;
     lastX: number;
     lastY: number;
   }>({
     active: false,
     pointerId: -1,
+    originX: 0,
+    originY: 0,
     lastX: 0,
     lastY: 0,
   });
 
   const [hud, setHud] = useState<CourierHudSnapshot>(INITIAL_HUD);
+  const [touchPad, setTouchPad] = useState<{
+    x: number;
+    y: number;
+    dx: number;
+    dy: number;
+  } | null>(null);
   const [practiceRun, setPracticeRun] = useState(false);
   const practiceRunRef = useRef(false);
   const [runOutcome, setRunOutcome] = useState<{
     score: number;
     coinsCollected: number;
     deliveries: number;
+    vipDeliveries: number;
+    maxCombo: number;
     coinsAwarded: number;
     firstRunWelcomeBonus: number;
     wasPractice: boolean;
+    newlyEarnedBadges: WinterGameBadgeDefinition[];
   } | null>(null);
+  const [displayOutcome, setDisplayOutcome] = useState<{
+    score: number;
+    coinsAwarded: number;
+  }>({ score: 0, coinsAwarded: 0 });
   const [shopOpen, setShopOpen] = useState(false);
+  const [garageOpen, setGarageOpen] = useState(false);
+  const [garageTab, setGarageTab] = useState<"skins" | "badges">("skins");
+  const [skinFeedback, setSkinFeedback] = useState<{
+    type: "error" | "success";
+    text: string;
+  } | null>(null);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [leaderboardEntries, setLeaderboardEntries] = useState<
     WinterGameLeaderboardEntry[]
@@ -110,6 +154,7 @@ export default function WinterCourierGame() {
   } | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [activeTip, setActiveTip] = useState<number>(0);
 
   const countdown = useMemo(() => getJan1CountdownInfo(), []);
   const dailyRuns = useMemo(
@@ -127,6 +172,25 @@ export default function WinterCourierGame() {
   );
   const activeCoupons = useMemo(
     () => (wallet ? getActiveGameCoupons(wallet) : []),
+    [wallet],
+  );
+  const earnedBadges = useMemo(
+    () =>
+      wallet
+        ? getEarnedWinterBadgesFromStats({
+            totalRuns: wallet.totalRuns,
+            totalDeliveries: wallet.totalDeliveries,
+            bestScore: wallet.bestScore,
+            totalVipDeliveries: wallet.totalVipDeliveries,
+            bestCombo: wallet.bestCombo,
+            unlockedSkinsCount: wallet.unlockedSkins?.length ?? 1,
+          })
+        : [],
+    [wallet],
+  );
+  const selectedSkin: SleighSkinId = wallet?.selectedSkin ?? "classic";
+  const unlockedSkins = useMemo(
+    () => new Set<SleighSkinId>(wallet?.unlockedSkins ?? ["classic"]),
     [wallet],
   );
 
@@ -151,6 +215,7 @@ export default function WinterCourierGame() {
     if (wallet) {
       setSoundEnabled(wallet.soundEnabled);
       winterGameAudio.setEnabled(wallet.soundEnabled);
+      engineRef.current?.setSleighSkin(wallet.selectedSkin ?? "classic");
     }
   }, [wallet]);
 
@@ -162,13 +227,49 @@ export default function WinterCourierGame() {
       onHudUpdate(snapshot) {
         setHud(snapshot);
       },
-      onSoundEvent(event) {
-        if (event === "coin") winterGameAudio.playCoin();
-        else if (event === "ring") winterGameAudio.playRingBoost();
-        else if (event === "drop") winterGameAudio.playGiftDrop();
-        else if (event === "delivery") winterGameAudio.playDeliveryHit();
-        else if (event === "hit") winterGameAudio.playFrostHit();
-        else if (event === "finish") winterGameAudio.playRunFinish();
+      onSoundEvent(event, meta) {
+        const vibrate = (pattern: number | number[]) => {
+          try {
+            if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+              navigator.vibrate(pattern);
+            }
+          } catch {
+            // Ignore unsupported haptic environments
+          }
+        };
+        if (event === "coin") winterGameAudio.playCoin(meta?.combo ?? 1);
+        else if (event === "ring") {
+          winterGameAudio.playRingBoost();
+          vibrate(14);
+        } else if (event === "drop") {
+          winterGameAudio.playGiftDrop();
+          vibrate(10);
+        } else if (event === "delivery") {
+          winterGameAudio.playDeliveryHit();
+          vibrate(18);
+        } else if (event === "vipDelivery") {
+          winterGameAudio.playVipDelivery();
+          vibrate([18, 30, 26]);
+        } else if (event === "powerup") {
+          winterGameAudio.playPowerUp();
+          vibrate(16);
+        } else if (event === "shield") {
+          winterGameAudio.playShieldRestore();
+          vibrate(16);
+        } else if (event === "turbo") {
+          winterGameAudio.playTurboActivate();
+          vibrate([20, 28, 32]);
+        } else if (event === "smash") {
+          winterGameAudio.playHazardSmash();
+          vibrate(15);
+        } else if (event === "tick") winterGameAudio.playCountdownTick(meta?.secLeft ?? 5);
+        else if (event === "hit") {
+          winterGameAudio.playFrostHit();
+          vibrate([32, 24, 32]);
+        } else if (event === "finish") {
+          winterGameAudio.playRunFinish();
+          setTouchPad(null);
+        }
       },
       onRunEnded(summary) {
         const isPractice = practiceRunRef.current;
@@ -176,6 +277,8 @@ export default function WinterCourierGame() {
           score: summary.score,
           coinsCollected: summary.coinsCollected,
           deliveriesCount: summary.deliveries,
+          vipDeliveriesCount: summary.vipDeliveries,
+          maxCombo: summary.maxCombo,
           isPracticeMode: isPractice,
         });
         if (auth.currentUser) {
@@ -188,19 +291,50 @@ export default function WinterCourierGame() {
           score: summary.score,
           coinsCollected: summary.coinsCollected,
           deliveries: summary.deliveries,
+          vipDeliveries: summary.vipDeliveries,
+          maxCombo: summary.maxCombo,
           coinsAwarded: saved.coinsAwarded,
           firstRunWelcomeBonus: saved.firstRunWelcomeBonus,
           wasPractice: isPractice,
+          newlyEarnedBadges: saved.newlyEarnedBadges,
         });
       },
     });
 
     engineRef.current = controller;
+    const initialSkin = loadWinterGameWallet().selectedSkin ?? "classic";
+    controller.setSleighSkin(initialSkin);
     return () => {
       controller.dispose();
       engineRef.current = null;
     };
   }, [refreshLeaderboard]);
+
+  // Smooth score & sweets count-up on end screen
+  useEffect(() => {
+    if (!runOutcome) {
+      setDisplayOutcome({ score: 0, coinsAwarded: 0 });
+      return;
+    }
+    let raf = 0;
+    const duration = 760;
+    const start = performance.now();
+    const targetScore = runOutcome.score;
+    const targetCoins = runOutcome.coinsAwarded;
+    const step = (now: number) => {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setDisplayOutcome({
+        score: Math.round(targetScore * eased),
+        coinsAwarded: Math.round(targetCoins * eased),
+      });
+      if (p < 1) {
+        raf = window.requestAnimationFrame(step);
+      }
+    };
+    raf = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(raf);
+  }, [runOutcome]);
 
   const handleStartGame = useCallback(
     (forcePractice = false) => {
@@ -211,20 +345,53 @@ export default function WinterCourierGame() {
       setPracticeRun(isPractice);
       setRunOutcome(null);
       setShopOpen(false);
+      setGarageOpen(false);
       setLeaderboardOpen(false);
       setRedeemFeedback(null);
+      setSkinFeedback(null);
       setShareFeedback(null);
       engineRef.current?.startRun();
     },
     [dailyRuns.remaining],
   );
 
+  const handleSelectOrUnlockSkin = (skinId: SleighSkinId) => {
+    winterGameAudio.unlock();
+    const res = unlockOrSelectSleighSkin(skinId);
+    if (!res.ok) {
+      setSkinFeedback({ type: "error", text: res.error });
+      return;
+    }
+    engineRef.current?.setSleighSkin(skinId);
+    if (res.action === "unlocked") {
+      winterGameAudio.playPromoRedeem();
+      if (auth.currentUser) {
+        syncWinterGameWalletToFirestore(res.wallet).catch(() => {});
+      }
+      setSkinFeedback({
+        type: "success",
+        text: `«${res.skin.name}» 3D çanasi oçildi va tanlandi!`,
+      });
+    } else {
+      winterGameAudio.playPowerUp();
+      setSkinFeedback({
+        type: "success",
+        text: `«${res.skin.name}» 3D çanasi faollaştirildi!`,
+      });
+    }
+  };
+
   const handleDropGift = useCallback(() => {
     winterGameAudio.unlock();
     engineRef.current?.dropGift();
   }, []);
 
-  // Keyboard bindings (WASD / Arrow keys + Space to drop gift)
+  const handleActivateTurbo = useCallback(() => {
+    winterGameAudio.unlock();
+    engineRef.current?.activateTurbo();
+  }, []);
+
+  // Keyboard bindings (WASD / Arrow keys + Space to drop gift + Shift for Super Turbo)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (shopOpen) return;
@@ -253,6 +420,11 @@ export default function WinterCourierGame() {
         e.preventDefault();
         if (hud.phase === "playing") {
           engineRef.current?.dropGift();
+        }
+      } else if (code === "ShiftLeft" || code === "ShiftRight" || code === "KeyQ") {
+        if (hud.phase === "playing") {
+          e.preventDefault();
+          engineRef.current?.activateTurbo();
         }
       }
     };
@@ -372,7 +544,7 @@ export default function WinterCourierGame() {
   };
 
   return (
-    <div className="wg-shell">
+    <div className={`wg-shell${hud.phase === "playing" ? " is-playing" : ""}`}>
       {/* Isolated WebGL Canvas Host */}
       <div
         ref={canvasHostRef}
@@ -383,6 +555,8 @@ export default function WinterCourierGame() {
           dragRef.current = {
             active: true,
             pointerId: e.pointerId,
+            originX: e.clientX,
+            originY: e.clientY,
             lastX: e.clientX,
             lastY: e.clientY,
           };
@@ -391,6 +565,19 @@ export default function WinterCourierGame() {
             const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
             const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
             engineRef.current?.setPointerSteer(nx * 1.15, ny * 0.9);
+          } else {
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Pointer capture optional
+            }
+            const rect = e.currentTarget.getBoundingClientRect();
+            setTouchPad({
+              x: e.clientX - rect.left,
+              y: e.clientY - rect.top,
+              dx: 0,
+              dy: 0,
+            });
           }
         }}
         onPointerMove={(e) => {
@@ -405,16 +592,30 @@ export default function WinterCourierGame() {
             dragRef.current.pointerId === e.pointerId
           ) {
             const rect = e.currentTarget.getBoundingClientRect();
-            const dx = (e.clientX - dragRef.current.lastX) / Math.max(160, rect.width * 0.42);
-            const dy = (e.clientY - dragRef.current.lastY) / Math.max(140, rect.height * 0.38);
+            // Tuned one-thumb mobile sensitivity for effortless edge-to-edge steering
+            const dx = (e.clientX - dragRef.current.lastX) / Math.max(125, rect.width * 0.34);
+            const dy = (e.clientY - dragRef.current.lastY) / Math.max(115, rect.height * 0.3);
             dragRef.current.lastX = e.clientX;
             dragRef.current.lastY = e.clientY;
             engineRef.current?.nudgeSteer(dx, dy);
+
+            const offX = e.clientX - dragRef.current.originX;
+            const offY = e.clientY - dragRef.current.originY;
+            const dist = Math.hypot(offX, offY);
+            const maxR = 26;
+            const clampScale = dist > maxR ? maxR / dist : 1;
+            setTouchPad({
+              x: dragRef.current.originX - rect.left,
+              y: dragRef.current.originY - rect.top,
+              dx: offX * clampScale,
+              dy: offY * clampScale,
+            });
           }
         }}
         onPointerUp={(e) => {
           if (dragRef.current.pointerId === e.pointerId) {
             dragRef.current.active = false;
+            setTouchPad(null);
           }
           if (e.pointerType === "mouse") {
             engineRef.current?.setPointerSteer(null, null);
@@ -423,20 +624,40 @@ export default function WinterCourierGame() {
         onPointerCancel={(e) => {
           if (dragRef.current.pointerId === e.pointerId) {
             dragRef.current.active = false;
+            setTouchPad(null);
           }
           engineRef.current?.setPointerSteer(null, null);
         }}
       />
 
+      {/* Mobile Floating Touch-Drag Steering Indicator */}
+      {hud.phase === "playing" && touchPad && (
+        <div
+          className="wg-touch-pad"
+          style={{ left: `${touchPad.x}px`, top: `${touchPad.y}px` }}
+          aria-hidden="true"
+        >
+          <span
+            className="wg-touch-knob"
+            style={{
+              transform: `translate(${touchPad.dx}px, ${touchPad.dy}px)`,
+            }}
+          />
+        </div>
+      )}
+
       {/* Top HUD Bar */}
       <header className="wg-hud-top">
         <div className="wg-hud-left">
-          {hud.phase !== "playing" && (
-            <Link href="/" className="wg-hud-pill wg-back-link">
-              <ArrowLeft size={16} />
-              <span>Saytga</span>
-            </Link>
-          )}
+          <Link
+            href="/"
+            className={`wg-hud-pill wg-back-link${hud.phase === "playing" ? " is-compact-exit" : ""}`}
+            aria-label="Saytga qaytiş"
+            title="Saytga qaytiş"
+          >
+            <ArrowLeft size={16} className="wg-back-arrow" />
+            <span>{hud.phase === "playing" ? "Çiqiş" : "Saytga"}</span>
+          </Link>
 
           <div className="wg-hud-pill wg-wallet-pill" title="Jami şirinliklaringiz">
             <Candy size={16} className="wg-gold-icon" />
@@ -449,7 +670,7 @@ export default function WinterCourierGame() {
 
         {hud.phase === "playing" && (
           <div className="wg-hud-center">
-            <div className="wg-stat-chip">
+            <div className={`wg-stat-chip${hud.isCountdownUrgent ? " is-urgent" : ""}`}>
               <Timer size={15} />
               <strong className="tabular-nums">{Math.ceil(hud.timeLeft)}s</strong>
             </div>
@@ -465,6 +686,31 @@ export default function WinterCourierGame() {
               <div className="wg-stat-chip is-combo">
                 <Zap size={14} />
                 <strong>x{hud.combo}</strong>
+                <span className="wg-combo-meter" aria-hidden="true">
+                  <i
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (hud.comboTimer / Math.max(0.1, hud.comboMaxTimer)) * 100))}%`,
+                    }}
+                  />
+                </span>
+              </div>
+            )}
+            {hud.turboTimer > 0 && (
+              <div className="wg-stat-chip is-turbo">
+                <Flame size={14} />
+                <strong className="tabular-nums">2× {Math.ceil(hud.turboTimer)}s</strong>
+              </div>
+            )}
+            {hud.magnetTimer > 0 && (
+              <div className="wg-stat-chip is-magnet">
+                <Magnet size={14} />
+                <strong className="tabular-nums">{Math.ceil(hud.magnetTimer)}s</strong>
+              </div>
+            )}
+            {(hud.boostTimer > 0 || hud.turboTimer > 0) && (
+              <div className="wg-stat-chip is-speed">
+                <Gauge size={14} />
+                <strong className="tabular-nums">{hud.speedKmh} km/s</strong>
               </div>
             )}
             <div className="wg-shields-row" aria-label={`Qalqonlar: ${hud.shields}`}>
@@ -488,9 +734,27 @@ export default function WinterCourierGame() {
         <div className="wg-hud-right">
           <button
             type="button"
+            className="wg-hud-pill wg-garage-trigger"
+            onClick={() => {
+              setShopOpen(false);
+              setLeaderboardOpen(false);
+              setSkinFeedback(null);
+              setGarageOpen(true);
+            }}
+          >
+            <Palette size={15} className="wg-cyan-icon" />
+            <span>Çanalar & Nişonlar</span>
+            {earnedBadges.length > 0 && (
+              <b className="wg-badge-count">{earnedBadges.length}/{WINTER_GAME_BADGES.length}</b>
+            )}
+          </button>
+
+          <button
+            type="button"
             className="wg-hud-pill wg-lb-trigger"
             onClick={() => {
               setShopOpen(false);
+              setGarageOpen(false);
               setLeaderboardOpen(true);
               refreshLeaderboard();
             }}
@@ -504,6 +768,7 @@ export default function WinterCourierGame() {
             className="wg-hud-pill wg-shop-trigger"
             onClick={() => {
               setLeaderboardOpen(false);
+              setGarageOpen(false);
               setShopOpen(true);
             }}
           >
@@ -513,6 +778,17 @@ export default function WinterCourierGame() {
               <b className="wg-coupon-count">{activeCoupons.length}</b>
             )}
           </button>
+
+          {hud.phase === "playing" && (
+            <Link
+              href="/"
+              className="wg-icon-btn wg-mobile-playing-exit"
+              aria-label="Öyindan çiqiş"
+              title="Öyindan çiqiş"
+            >
+              <X size={17} />
+            </Link>
+          )}
 
           <button
             type="button"
@@ -533,51 +809,112 @@ export default function WinterCourierGame() {
         </div>
       )}
 
-      {/* Playing Bottom Touch + Drop Controls */}
+      {/* Playing Bottom Touch + Turbo + Drop Controls */}
       {hud.phase === "playing" && !shopOpen && (
         <div className="wg-controls-dock">
           <div className="wg-controls-hint">
             <span>
-              <strong>Kompyuter:</strong> WASD / Yönaliş tugmalari +{" "}
-              <kbd>Space</kbd> sovğa taşlaş
+              <strong>Kompyuter:</strong> WASD / Yönaliş +{" "}
+              <kbd>Space</kbd> sovğa · <kbd>Shift</kbd> Super Turbo
             </span>
             <span>
-              <strong>Telefon:</strong> Ekranni surib boşqaring · nişon yaşil
+              <strong>Telefon:</strong> Ekranni surib boşqaring · nişon yaşil/oltin
               bölganida bosing
             </span>
           </div>
 
-          <button
-            type="button"
-            className={`wg-drop-btn ${hud.reticleLocked ? "is-locked" : ""}`}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              handleDropGift();
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDropGift();
-            }}
-          >
-            <Gift size={24} />
-            <div>
-              <strong>{hud.reticleLocked ? "HOZIR TAŞLANG!" : "Sovğa taşlaş"}</strong>
-              <small>Space / Tap</small>
-            </div>
-          </button>
+          <div className="wg-dock-actions">
+            <button
+              type="button"
+              disabled={hud.turboTimer <= 0 && hud.turboCharge < 100}
+              className={`wg-turbo-btn${
+                hud.turboTimer > 0
+                  ? " is-active"
+                  : hud.turboCharge >= 100
+                    ? " is-ready"
+                    : ""
+              }`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                handleActivateTurbo();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleActivateTurbo();
+              }}
+            >
+              <span
+                className="wg-turbo-fill"
+                style={{
+                  width: `${
+                    hud.turboTimer > 0
+                      ? Math.max(0, Math.min(100, (hud.turboTimer / 5.5) * 100))
+                      : hud.turboCharge
+                  }%`,
+                }}
+              />
+              <Flame size={20} className="wg-turbo-ico" />
+              <div className="wg-turbo-copy">
+                <strong>
+                  {hud.turboTimer > 0
+                    ? `TURBO FAOL (${Math.ceil(hud.turboTimer)}s)`
+                    : hud.turboCharge >= 100
+                      ? "SUPER TURBO!"
+                      : `Turbo ${hud.turboCharge}%`}
+                </strong>
+                <small>
+                  {hud.turboTimer > 0
+                    ? "2× şirinlik · Daxlsiz"
+                    : hud.turboCharge >= 100
+                      ? "Shift / Bosing"
+                      : "Şirinlik yiğib töldiring"}
+                </small>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={`wg-drop-btn ${hud.reticleLocked ? "is-locked" : ""}`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                handleDropGift();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDropGift();
+              }}
+            >
+              <Gift size={24} />
+              <div>
+                <strong>{hud.reticleLocked ? "HOZIR TAŞLANG!" : "Sovğa taşlaş"}</strong>
+                <small>Space / Tap</small>
+              </div>
+            </button>
+          </div>
         </div>
       )}
 
       {/* Ready / Start Modal Overlay */}
-      {hud.phase === "ready" && !shopOpen && !leaderboardOpen && (
+      {hud.phase === "ready" && !shopOpen && !leaderboardOpen && !garageOpen && (
         <div className="wg-center-overlay">
           <div className="wg-lobby-card">
-            <div className="wg-lobby-kicker">
-              <CalendarClock size={14} />
-              <span>
-                1-YANVAR VIDEODARSLAR OÇILIŞIGAÇA{" "}
-                {countdown.isLive ? "· OÇIQ!" : `(${countdown.days} KUN QOLDI)`}
-              </span>
+            <div className="wg-lobby-top-row">
+              <div className="wg-lobby-kicker">
+                <CalendarClock size={14} />
+                <span>
+                  1-YANVAR VIDEODARSLAR OÇILIŞIGAÇA{" "}
+                  {countdown.isLive ? "· OÇIQ!" : `(${countdown.days} KUN QOLDI)`}
+                </span>
+              </div>
+
+              <Link
+                href="/"
+                className="wg-card-exit-btn"
+                aria-label="Sahifaga qaytiş"
+              >
+                <ArrowLeft size={14} className="wg-back-arrow" />
+                <span>Çiqiş</span>
+              </Link>
             </div>
 
             <h1>Yangi Yil Kuryeri 3D</h1>
@@ -589,25 +926,35 @@ export default function WinterCourierGame() {
             </p>
 
             <div className="wg-lobby-stats-grid">
-              <div className="wg-lobby-stat">
-                <Candy size={18} className="wg-gold-icon" />
+              <div className="wg-lobby-stat is-gold-stat">
+                <span className="wg-stat-ico-badge is-gold">
+                  <Candy size={18} />
+                </span>
                 <div>
                   <small>Balansingiz</small>
-                  <strong>{(wallet?.coins ?? 0).toLocaleString("ru-RU")} şirinlik</strong>
+                  <strong className="tabular-nums">
+                    {(wallet?.coins ?? 0).toLocaleString("ru-RU")} şirinlik
+                  </strong>
                 </div>
               </div>
-              <div className="wg-lobby-stat">
-                <Trophy size={18} className="wg-cyan-icon" />
+              <div className="wg-lobby-stat is-cyan-stat">
+                <span className="wg-stat-ico-badge is-cyan">
+                  <Trophy size={18} />
+                </span>
                 <div>
                   <small>Eng yaxşi natija</small>
-                  <strong>{(wallet?.bestScore ?? 0).toLocaleString("ru-RU")} ball</strong>
+                  <strong className="tabular-nums">
+                    {(wallet?.bestScore ?? 0).toLocaleString("ru-RU")} ball
+                  </strong>
                 </div>
               </div>
-              <div className="wg-lobby-stat">
-                <Zap size={18} className="wg-emerald-icon" />
+              <div className="wg-lobby-stat is-emerald-stat">
+                <span className="wg-stat-ico-badge is-emerald">
+                  <Zap size={18} />
+                </span>
                 <div>
                   <small>Bugungi parvozlar</small>
-                  <strong>
+                  <strong className="tabular-nums">
                     {dailyRuns.remaining}/{dailyRuns.totalAllowed} ta qoldi
                   </strong>
                 </div>
@@ -615,18 +962,59 @@ export default function WinterCourierGame() {
             </div>
 
             <div className="wg-howto-strip">
-              <div>
-                <strong>1. Şirinlik va Xalqalar</strong>
-                <span>Bayram konfetlari +10, yulduzli xalqalar tezkorlik beradi.</span>
-              </div>
-              <div>
-                <strong>2. Tomga sovğa taşlang</strong>
-                <span>Nişon yaşil yonganda Space/tugma orqali +35..65 şirinlik!</span>
-              </div>
-              <div>
-                <strong>3. Döstga yuboriş & Qor bola</strong>
-                <span>Döstga ulaşib +1 parvoz, qor bola yasab +2 parvoz oling!</span>
-              </div>
+              <button
+                type="button"
+                className={`wg-info-card is-magnet${activeTip === 0 ? " is-highlighted" : ""}`}
+                onClick={() => setActiveTip(0)}
+                onMouseEnter={() => setActiveTip(0)}
+              >
+                <span className="wg-info-card-head">
+                  <span className="wg-info-icon-orb is-magnet">
+                    <Magnet size={16} />
+                  </span>
+                  <span className="wg-info-step">01</span>
+                </span>
+                <strong>Magnit & Qalqon</strong>
+                <span>
+                  Magnit şirinliklarni öziga tortadi, kristal esa qalqon tiklaydi.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`wg-info-card is-vip${activeTip === 1 ? " is-highlighted" : ""}`}
+                onClick={() => setActiveTip(1)}
+                onMouseEnter={() => setActiveTip(1)}
+              >
+                <span className="wg-info-card-head">
+                  <span className="wg-info-icon-orb is-vip">
+                    <Crown size={16} />
+                  </span>
+                  <span className="wg-info-step">02</span>
+                </span>
+                <strong>Oltin VIP uylar (2×)</strong>
+                <span>
+                  Oltin tomli VIP uylarga sovğa taşlab 2 barobar mukofot oling!
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`wg-info-card is-turbo${activeTip === 2 ? " is-highlighted" : ""}`}
+                onClick={() => setActiveTip(2)}
+                onMouseEnter={() => setActiveTip(2)}
+              >
+                <span className="wg-info-card-head">
+                  <span className="wg-info-icon-orb is-turbo">
+                    <Flame size={16} />
+                  </span>
+                  <span className="wg-info-step">03</span>
+                </span>
+                <strong>Super Turbo (Shift)</strong>
+                <span>
+                  100% tölganda Shift bosing: 2× ball va muz bulutlarini parçalang!
+                </span>
+              </button>
             </div>
 
             {shareFeedback && (
@@ -640,7 +1028,7 @@ export default function WinterCourierGame() {
                   className="wg-primary-cta"
                   onClick={() => handleStartGame(false)}
                 >
-                  <Play size={18} fill="currentColor" />
+                  <Play size={18} fill="currentColor" className="wg-cta-ico" />
                   <span>Parvozni boşlaş (50s)</span>
                 </button>
               ) : (
@@ -649,26 +1037,39 @@ export default function WinterCourierGame() {
                   className="wg-primary-cta"
                   onClick={() => handleStartGame(true)}
                 >
-                  <Play size={18} fill="currentColor" />
+                  <Play size={18} fill="currentColor" className="wg-cta-ico" />
                   <span>Erkin maşq parvozi</span>
                 </button>
               )}
 
               <button
                 type="button"
-                className="wg-secondary-cta"
+                className="wg-secondary-cta wg-promo-cta"
                 onClick={() => setShopOpen(true)}
               >
-                <Tag size={16} />
+                <Tag size={16} className="wg-cta-ico" />
                 <span>Promokodga almaştiriş</span>
               </button>
 
               <button
                 type="button"
-                className="wg-secondary-cta"
+                className="wg-secondary-cta wg-garage-cta"
+                onClick={() => {
+                  setGarageTab("skins");
+                  setSkinFeedback(null);
+                  setGarageOpen(true);
+                }}
+              >
+                <Palette size={16} className="wg-cta-ico" />
+                <span>3D Çanalar ({unlockedSkins.size}/{SLEIGH_SKINS.length})</span>
+              </button>
+
+              <button
+                type="button"
+                className="wg-secondary-cta wg-share-cta"
                 onClick={handleShareInvite}
               >
-                <Share2 size={15} />
+                <Share2 size={15} className="wg-cta-ico" />
                 <span>
                   {dailyRuns.shareBonusActive
                     ? "Döstga ulaşiş"
@@ -681,18 +1082,24 @@ export default function WinterCourierGame() {
       )}
 
       {/* End of Run Summary Overlay */}
-      {hud.phase === "ended" && runOutcome && !shopOpen && !leaderboardOpen && (
+      {hud.phase === "ended" && runOutcome && !shopOpen && !leaderboardOpen && !garageOpen && (
         <div className="wg-center-overlay">
-          <div className="wg-lobby-card">
+          <div className="wg-lobby-card wg-end-card">
+            <div className="wg-confetti-layer" aria-hidden="true">
+              {Array.from({ length: 14 }).map((_, idx) => (
+                <span key={idx} className={`wg-confetti-piece is-c${(idx % 5) + 1}`} />
+              ))}
+            </div>
+
             <div className="wg-lobby-kicker">
               <Sparkles size={14} />
               <span>PARVOZ YAKUNLANDI</span>
             </div>
 
-            <h2>
+            <h2 className="tabular-nums">
               {runOutcome.wasPractice
                 ? "Maşq parvozi tugadi!"
-                : `+${runOutcome.coinsAwarded} şirinlik yiğildi!`}
+                : `+${displayOutcome.coinsAwarded.toLocaleString("ru-RU")} şirinlik yiğildi!`}
             </h2>
 
             {runOutcome.firstRunWelcomeBonus > 0 && (
@@ -701,26 +1108,63 @@ export default function WinterCourierGame() {
               </p>
             )}
 
-            <div className="wg-lobby-stats-grid">
+            {runOutcome.newlyEarnedBadges.length > 0 && (
+              <div className="wg-new-badges-banner">
+                <span className="wg-new-badges-label">
+                  <Award size={15} /> Yangi yutuq nişoni oçildi!
+                </span>
+                <div className="wg-new-badges-list">
+                  {runOutcome.newlyEarnedBadges.map((b) => (
+                    <span
+                      key={b.id}
+                      className="wg-earned-badge-chip"
+                      style={{
+                        borderColor: b.accentColor,
+                        boxShadow: `0 0 14px ${b.glowColor}`,
+                      }}
+                    >
+                      <Award size={12} style={{ color: b.accentColor }} />
+                      {b.title}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="wg-lobby-stats-grid is-four">
               <div className="wg-lobby-stat">
                 <Trophy size={18} className="wg-cyan-icon" />
                 <div>
                   <small>Umumiy ball</small>
-                  <strong>{runOutcome.score.toLocaleString("ru-RU")}</strong>
+                  <strong className="tabular-nums">
+                    {displayOutcome.score.toLocaleString("ru-RU")}
+                  </strong>
                 </div>
               </div>
               <div className="wg-lobby-stat">
                 <PackageCheck size={18} className="wg-emerald-icon" />
                 <div>
                   <small>Yetkazilgan sovğa</small>
-                  <strong>{runOutcome.deliveries} ta uy</strong>
+                  <strong>
+                    {runOutcome.deliveries} ta uy
+                    {runOutcome.vipDeliveries > 0 ? ` (${runOutcome.vipDeliveries} VIP)` : ""}
+                  </strong>
+                </div>
+              </div>
+              <div className="wg-lobby-stat">
+                <Zap size={18} className="wg-gold-icon" />
+                <div>
+                  <small>Maksimal kombo</small>
+                  <strong>x{runOutcome.maxCombo}</strong>
                 </div>
               </div>
               <div className="wg-lobby-stat">
                 <Candy size={18} className="wg-gold-icon" />
                 <div>
                   <small>Jami balans</small>
-                  <strong>{(wallet?.coins ?? 0).toLocaleString("ru-RU")} şirinlik</strong>
+                  <strong className="tabular-nums">
+                    {(wallet?.coins ?? 0).toLocaleString("ru-RU")} şirinlik
+                  </strong>
                 </div>
               </div>
             </div>
@@ -845,6 +1289,14 @@ export default function WinterCourierGame() {
               <div className="wg-lb-list">
                 {leaderboardEntries.map((entry, idx) => {
                   const isMe = auth.currentUser?.uid === entry.uid;
+                  const rowBadges = getEarnedWinterBadgesFromStats({
+                    totalRuns: entry.totalRuns,
+                    totalDeliveries: entry.totalDeliveries,
+                    bestScore: entry.bestScore,
+                    totalVipDeliveries: isMe ? wallet?.totalVipDeliveries : undefined,
+                    bestCombo: isMe ? wallet?.bestCombo : undefined,
+                    unlockedSkinsCount: isMe ? wallet?.unlockedSkins?.length : 1,
+                  });
                   return (
                     <div
                       key={entry.uid}
@@ -862,6 +1314,21 @@ export default function WinterCourierGame() {
                         <small>
                           {entry.totalDeliveries} ta sovğa · {entry.totalRuns} ta parvoz
                         </small>
+                        {rowBadges.length > 0 && (
+                          <div className="wg-mini-badges-row">
+                            {rowBadges.slice(0, 4).map((b) => (
+                              <span
+                                key={b.id}
+                                className="wg-mini-badge"
+                                title={b.description}
+                                style={{ borderColor: b.accentColor }}
+                              >
+                                <Award size={10} style={{ color: b.accentColor }} />
+                                {b.shortTitle}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <div className="wg-lb-score tabular-nums">
                         <strong>{entry.bestScore.toLocaleString("ru-RU")}</strong>
@@ -871,6 +1338,212 @@ export default function WinterCourierGame() {
                   );
                 })}
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 3D Sleigh Skins Garage & Achievement Badges Modal */}
+      {garageOpen && (
+        <div
+          className="wg-shop-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setGarageOpen(false);
+          }}
+        >
+          <div className="wg-shop-modal wg-garage-modal" role="dialog" aria-modal="true">
+            <div className="wg-shop-head">
+              <div>
+                <span className="wg-shop-kicker">GARAJ VA YUTUQLAR · YANGI YIL KURYERI 3D</span>
+                <h2>3D Çanalar dökoni va Nişonlar</h2>
+              </div>
+              <button
+                type="button"
+                className="wg-icon-btn"
+                onClick={() => setGarageOpen(false)}
+                aria-label="Garajni yopiş"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="wg-garage-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={garageTab === "skins"}
+                className={`wg-garage-tab${garageTab === "skins" ? " is-active" : ""}`}
+                onClick={() => setGarageTab("skins")}
+              >
+                <Palette size={15} />
+                <span>3D Çanalar ({unlockedSkins.size}/{SLEIGH_SKINS.length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={garageTab === "badges"}
+                className={`wg-garage-tab${garageTab === "badges" ? " is-active" : ""}`}
+                onClick={() => setGarageTab("badges")}
+              >
+                <Award size={15} />
+                <span>Yutuq Nişonlari ({earnedBadges.length}/{WINTER_GAME_BADGES.length})</span>
+              </button>
+            </div>
+
+            {garageTab === "skins" ? (
+              <>
+                <div className="wg-shop-balance-bar">
+                  <div>
+                    <Candy size={18} className="wg-gold-icon" />
+                    <span>
+                      Mavjud balans:{" "}
+                      <strong>{(wallet?.coins ?? 0).toLocaleString("ru-RU")} şirinlik</strong>
+                    </span>
+                  </div>
+                  <span className="wg-garage-live-note">
+                    <Sparkles size={13} /> Tanlangan çana 3D sahnada darhol yangilanadi
+                  </span>
+                </div>
+
+                {skinFeedback && (
+                  <div
+                    className={`wg-redeem-feedback ${
+                      skinFeedback.type === "error" ? "is-error" : "is-success"
+                    }`}
+                  >
+                    <span>{skinFeedback.text}</span>
+                  </div>
+                )}
+
+                <div className="wg-skins-grid">
+                  {SLEIGH_SKINS.map((skin) => {
+                    const isUnlocked = unlockedSkins.has(skin.id) || skin.costCoins === 0;
+                    const isSelected = selectedSkin === skin.id;
+                    const canAfford = (wallet?.coins ?? 0) >= skin.costCoins;
+                    return (
+                      <div
+                        key={skin.id}
+                        className={`wg-skin-card${isSelected ? " is-selected" : ""}${
+                          isUnlocked ? " is-unlocked" : ""
+                        }`}
+                      >
+                        <div
+                          className="wg-skin-preview"
+                          style={{ background: skin.previewGradient }}
+                        >
+                          <span className="wg-skin-trail-label">
+                            <Sparkles size={12} /> {skin.trailLabel}
+                          </span>
+                          {isSelected && (
+                            <span className="wg-skin-equipped-mark">
+                              <Check size={12} /> Tanlangan
+                            </span>
+                          )}
+                        </div>
+                        <div className="wg-skin-body">
+                          <strong>{skin.name}</strong>
+                          <p>{skin.tagline}</p>
+                          <div className="wg-skin-foot">
+                            <span className="wg-skin-price">
+                              {isUnlocked ? (
+                                "Oçilgan"
+                              ) : (
+                                <>
+                                  <Candy size={13} className="wg-gold-icon" />
+                                  {skin.costCoins} şirinlik
+                                </>
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!isUnlocked && !canAfford}
+                              className={`wg-skin-action-btn${isSelected ? " is-active" : ""}`}
+                              onClick={() => handleSelectOrUnlockSkin(skin.id)}
+                            >
+                              {isSelected
+                                ? "Faol"
+                                : isUnlocked
+                                  ? "Tanlaş"
+                                  : canAfford
+                                    ? "Oçiş"
+                                    : "Yetmaydi"}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="wg-shop-balance-bar">
+                  <div>
+                    <Award size={18} className="wg-gold-icon" />
+                    <span>
+                      Oçilgan nişonlar:{" "}
+                      <strong>
+                        {earnedBadges.length} / {WINTER_GAME_BADGES.length}
+                      </strong>
+                    </span>
+                  </div>
+                  <span className="wg-garage-live-note">
+                    Nişonlar profil va reytingda ham körinadi
+                  </span>
+                </div>
+
+                <div className="wg-badges-grid">
+                  {WINTER_GAME_BADGES.map((badge) => {
+                    const prog = getWalletBadgeProgress(wallet, badge.id);
+                    const pct = Math.min(100, Math.round((prog.current / Math.max(1, prog.target)) * 100));
+                    return (
+                      <div
+                        key={badge.id}
+                        className={`wg-badge-card${prog.earned ? " is-earned" : " is-locked"}`}
+                        style={
+                          prog.earned
+                            ? {
+                                borderColor: badge.accentColor,
+                                boxShadow: `0 12px 26px -14px ${badge.glowColor}`,
+                              }
+                            : undefined
+                        }
+                      >
+                        <div className="wg-badge-card-top">
+                          <span
+                            className="wg-badge-medallion"
+                            style={{
+                              color: prog.earned ? badge.accentColor : "#64748b",
+                              borderColor: prog.earned
+                                ? badge.accentColor
+                                : "rgba(148,163,184,0.28)",
+                              boxShadow: prog.earned ? `0 0 18px ${badge.glowColor}` : "none",
+                            }}
+                          >
+                            {prog.earned ? <Award size={19} /> : <Lock size={16} />}
+                          </span>
+                          <span className="wg-badge-status">
+                            {prog.earned ? "Oçilgan ✓" : badge.targetLabel}
+                          </span>
+                        </div>
+                        <strong>{badge.title}</strong>
+                        <p>{badge.description}</p>
+                        <div className="wg-badge-progress-bar">
+                          <span
+                            style={{
+                              width: `${pct}%`,
+                              background: prog.earned ? badge.accentColor : "#38bdf8",
+                            }}
+                          />
+                        </div>
+                        <small className="tabular-nums">
+                          {prog.current.toLocaleString("ru-RU")} / {prog.target.toLocaleString("ru-RU")}
+                        </small>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         </div>

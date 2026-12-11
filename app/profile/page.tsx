@@ -106,7 +106,12 @@ import {
   useUserGamification,
   useWinterGameWallet,
 } from "@/lib/use-courses";
-import { getActiveGameCoupons } from "@/lib/winter-game-store";
+import {
+  SLEIGH_SKINS,
+  WINTER_GAME_BADGES,
+  getActiveGameCoupons,
+  getEarnedWinterBadgesFromStats,
+} from "@/lib/winter-game-store";
 import { compressAvatarImageFile } from "@/lib/avatar-utils";
 
 type ProfileTab = "profile" | "courses" | "gamification" | "security";
@@ -127,6 +132,19 @@ function ProfileContent() {
   const gamification = useUserGamification();
   const winterWallet = useWinterGameWallet();
   const activeWinterCoupons = winterWallet ? getActiveGameCoupons(winterWallet) : [];
+  const activeWinterSkin =
+    SLEIGH_SKINS.find((s) => s.id === (winterWallet?.selectedSkin ?? "classic")) ??
+    SLEIGH_SKINS[0];
+  const earnedWinterBadges = winterWallet
+    ? getEarnedWinterBadgesFromStats({
+        totalRuns: winterWallet.totalRuns,
+        totalDeliveries: winterWallet.totalDeliveries,
+        bestScore: winterWallet.bestScore,
+        totalVipDeliveries: winterWallet.totalVipDeliveries,
+        bestCombo: winterWallet.bestCombo,
+        unlockedSkinsCount: winterWallet.unlockedSkins?.length ?? 1,
+      })
+    : [];
   const { user, hydrated } = usePortalAuthState();
   const isScrolled = useStickyHeaderScrolled();
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1248,7 +1266,8 @@ function ProfileContent() {
                           </h3>
                           <p>
                             3D Coca-Cola bayram çanasi öyinida şirinliklar yiğing va istalgan kurs
-                            yoki paket uçun <strong>3% – 20% promokod</strong> oling.
+                            yoki paket uçun <strong>3% – 20% promokod</strong> oling. Faol 3D çana:{" "}
+                            <strong>{activeWinterSkin.name}</strong>.
                           </p>
                         </div>
                         <Link
@@ -1257,6 +1276,42 @@ function ProfileContent() {
                         >
                           <Gamepad2 size={15} /> Öyinni oçiş <ArrowRight size={14} />
                         </Link>
+                      </div>
+
+                      <div className="profile-winter-badges-block">
+                        <div className="profile-winter-badges-head">
+                          <span>
+                            <Award size={14} /> 3D Kuryer Yutuq Nişonlari ({earnedWinterBadges.length}/
+                            {WINTER_GAME_BADGES.length})
+                          </span>
+                          <small>{activeWinterSkin.name}</small>
+                        </div>
+                        <div className="profile-winter-badges-strip">
+                          {WINTER_GAME_BADGES.map((badge) => {
+                            const unlocked = earnedWinterBadges.some((b) => b.id === badge.id);
+                            return (
+                              <div
+                                key={badge.id}
+                                className={`profile-winter-badge-chip${unlocked ? " is-unlocked" : " is-locked"}`}
+                                title={badge.description}
+                                style={
+                                  unlocked
+                                    ? {
+                                        borderColor: badge.accentColor,
+                                        boxShadow: `0 6px 18px -8px ${badge.glowColor}`,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                <Award
+                                  size={13}
+                                  style={{ color: unlocked ? badge.accentColor : undefined }}
+                                />
+                                <span>{badge.title}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
 
                       {winterWallet && winterWallet.redeemedCoupons.length > 0 && (

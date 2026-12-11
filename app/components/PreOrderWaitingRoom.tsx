@@ -76,7 +76,7 @@ function buildPrepChecklist(course: CourseInfo) {
     },
     {
       id: "schedule",
-      label: "1-yanvardan haftasiga kamida 3–4 soatlik dars jadvalini belgilash",
+      label: "1-yanvardan haftasiga kamida 3–4 soatlik dars jadvalini belgilaş",
     },
     {
       id: "goal",
@@ -170,21 +170,32 @@ export default function PreOrderWaitingRoom({
 
       {/* Live Countdown */}
       {!clock.isLive && (
-        <div className="preorder-countdown-grid" aria-label="1-yanvargaça qolgan vaqt">
+        <div
+          className="preorder-countdown-grid is-live-clock"
+          aria-label="1-yanvargaça qolgan vaqt"
+        >
           <div className="preorder-countdown-cell">
-            <strong>{String(clock.days).padStart(2, "0")}</strong>
+            <strong key={`d-${clock.days}`} className="countdown-digit-tick tabular-nums">
+              {String(clock.days).padStart(2, "0")}
+            </strong>
             <span>kun</span>
           </div>
           <div className="preorder-countdown-cell">
-            <strong>{String(clock.hours).padStart(2, "0")}</strong>
+            <strong key={`h-${clock.hours}`} className="countdown-digit-tick tabular-nums">
+              {String(clock.hours).padStart(2, "0")}
+            </strong>
             <span>soat</span>
           </div>
           <div className="preorder-countdown-cell">
-            <strong>{String(clock.minutes).padStart(2, "0")}</strong>
+            <strong key={`m-${clock.minutes}`} className="countdown-digit-tick tabular-nums">
+              {String(clock.minutes).padStart(2, "0")}
+            </strong>
             <span>daqiqa</span>
           </div>
-          <div className="preorder-countdown-cell">
-            <strong>{String(clock.seconds).padStart(2, "0")}</strong>
+          <div className="preorder-countdown-cell is-seconds-live">
+            <strong key={`s-${clock.seconds}`} className="countdown-digit-tick is-sec tabular-nums">
+              {String(clock.seconds).padStart(2, "0")}
+            </strong>
             <span>soniya</span>
           </div>
         </div>
@@ -203,7 +214,7 @@ export default function PreOrderWaitingRoom({
             <div>
               <strong>Startgaça tayyorgarlik rejasi</strong>
               <small>
-                1-yanvarni töliq tayyor qarşilash uçun 4 ta qadamni belgilang
+                1-yanvarni töliq tayyor qarşilaş uçun 4 ta qadamni belgilang
               </small>
             </div>
             <span className="preorder-checklist-pct">{completedPct}% tayyor</span>

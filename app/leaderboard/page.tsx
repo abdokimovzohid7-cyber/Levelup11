@@ -45,7 +45,16 @@ import {
   loadLeaderboardFromFirestore,
   syncGamificationToFirestore,
 } from "@/lib/firebase-sync";
-import { useLeaderboard, useUserGamification } from "@/lib/use-courses";
+import {
+  useLeaderboard,
+  useUserGamification,
+  useWinterGameWallet,
+} from "@/lib/use-courses";
+import {
+  SLEIGH_SKINS,
+  WINTER_GAME_BADGES,
+  getEarnedWinterBadgesFromStats,
+} from "@/lib/winter-game-store";
 
 function mergeLeaderboardRecords(
   remote: UserGamificationRecord[],
@@ -88,6 +97,7 @@ export default function LeaderboardPage() {
   const isScrolled = useStickyHeaderScrolled();
   const localLeaderboard = useLeaderboard();
   const userGamification = useUserGamification();
+  const winterWallet = useWinterGameWallet();
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -188,6 +198,23 @@ export default function LeaderboardPage() {
   const myXpRemaining = Math.max(0, myLevelInfo.nextLevelXp - myXp);
   const myStreak = userGamification?.streakDays ?? 0;
   const myBadgesCount = userGamification?.badges?.length ?? 0;
+  const myWinterBadges = useMemo(
+    () =>
+      winterWallet
+        ? getEarnedWinterBadgesFromStats({
+            totalRuns: winterWallet.totalRuns,
+            totalDeliveries: winterWallet.totalDeliveries,
+            bestScore: winterWallet.bestScore,
+            totalVipDeliveries: winterWallet.totalVipDeliveries,
+            bestCombo: winterWallet.bestCombo,
+            unlockedSkinsCount: winterWallet.unlockedSkins?.length ?? 1,
+          })
+        : [],
+    [winterWallet],
+  );
+  const myActiveSkin =
+    SLEIGH_SKINS.find((s) => s.id === (winterWallet?.selectedSkin ?? "classic")) ??
+    SLEIGH_SKINS[0];
 
   return (
     <main id="top" className="leaderboard-page-main">
@@ -450,7 +477,8 @@ export default function LeaderboardPage() {
               <div className="leaderboard-metric-box">
                 <small>Nişonlar</small>
                 <strong>
-                  {myBadgesCount}/{BADGE_DEFINITIONS.length}
+                  {myBadgesCount + myWinterBadges.length}/
+                  {BADGE_DEFINITIONS.length + WINTER_GAME_BADGES.length}
                 </strong>
               </div>
             </div>
@@ -543,7 +571,8 @@ export default function LeaderboardPage() {
                         <Flame size={13} /> {entry.streakDays} kun
                       </span>
                       <span>
-                        <Award size={13} /> {entry.badges.length} nişon
+                        <Award size={13} />{" "}
+                        {entry.badges.length + (isMe ? myWinterBadges.length : 0)} nişon
                       </span>
                     </div>
                   </article>
@@ -552,6 +581,56 @@ export default function LeaderboardPage() {
             </section>
           )
         )}
+
+        {/* 3D Kuryer Achievement Badges Showcase Strip */}
+        <section
+          className="lb-winter-badges-card"
+          aria-label="Yangi Yil Kuryeri 3D yutuq nişonlari"
+        >
+          <div className="lb-winter-badges-head">
+            <div>
+              <span className="section-kicker">
+                <Sparkles size={13} /> YANGI YIL KURYERI 3D · YUTUQ NIŞONLARI
+              </span>
+              <h3>
+                3D Kuryer nişonlaringiz ({myWinterBadges.length}/{WINTER_GAME_BADGES.length})
+              </h3>
+              <p>
+                Faol 3D çana: <strong>{myActiveSkin.name}</strong> · Eng yaxşi rekord:{" "}
+                <strong>{(winterWallet?.bestScore ?? 0).toLocaleString("ru-RU")} ball</strong>
+              </p>
+            </div>
+            <Link href="/winter-game" className="button-primary">
+              <Trophy size={15} /> Garaj va Öyin <ArrowRight size={14} />
+            </Link>
+          </div>
+          <div className="profile-winter-badges-strip">
+            {WINTER_GAME_BADGES.map((badge) => {
+              const unlocked = myWinterBadges.some((b) => b.id === badge.id);
+              return (
+                <div
+                  key={badge.id}
+                  className={`profile-winter-badge-chip${unlocked ? " is-unlocked" : " is-locked"}`}
+                  title={badge.description}
+                  style={
+                    unlocked
+                      ? {
+                          borderColor: badge.accentColor,
+                          boxShadow: `0 6px 18px -8px ${badge.glowColor}`,
+                        }
+                      : undefined
+                  }
+                >
+                  <Award
+                    size={13}
+                    style={{ color: unlocked ? badge.accentColor : undefined }}
+                  />
+                  <span>{badge.title}</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Full Ranking List */}
         <section

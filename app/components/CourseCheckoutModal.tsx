@@ -697,30 +697,51 @@ export default function CourseCheckoutModal({
                 </div>
               )}
             </div>
-            <div className="checkout-price-pill">
+            <div className={`checkout-price-pill${activeDiscount ? " is-discounted" : ""}`}>
               <span>Jami tölov</span>
               {activeDiscount ? (
                 <>
-                  <del className="checkout-original-price">
+                  <del
+                    key={`orig-${activeDiscount.code}`}
+                    className="checkout-original-price is-animated-strike tabular-nums"
+                  >
                     {activeDiscount.originalPriceText}
                   </del>
-                  <strong>{activeDiscount.finalPriceText}</strong>
-                  <small className="checkout-promo-chip">
+                  <strong
+                    key={`final-${activeDiscount.code}-${activeDiscount.finalPriceText}`}
+                    className="checkout-price-pop is-discounted-val tabular-nums"
+                  >
+                    {activeDiscount.finalPriceText}
+                  </strong>
+                  <small
+                    key={`chip-${activeDiscount.code}`}
+                    className="checkout-promo-chip is-pop-in"
+                  >
                     {activeDiscount.code} (-{activeDiscount.discountPercent}%)
                   </small>
                 </>
               ) : bundlePricing ? (
                 <>
-                  <del className="checkout-original-price">
+                  <del className="checkout-original-price is-animated-strike tabular-nums">
                     {bundlePricing.originalText}
                   </del>
-                  <strong>{bundlePricing.finalText}</strong>
-                  <small className="checkout-promo-chip">
+                  <strong
+                    key={`bundle-${bundlePricing.finalText}`}
+                    className="checkout-price-pop tabular-nums"
+                  >
+                    {bundlePricing.finalText}
+                  </strong>
+                  <small className="checkout-promo-chip is-pop-in">
                     Paket -{bundle?.discountPercent}% ({bundlePricing.savingsText} tejov)
                   </small>
                 </>
               ) : (
-                <strong>{effectivePriceText}</strong>
+                <strong
+                  key={`base-${effectivePriceText}`}
+                  className="checkout-price-pop tabular-nums"
+                >
+                  {effectivePriceText}
+                </strong>
               )}
             </div>
           </div>
@@ -877,7 +898,7 @@ export default function CourseCheckoutModal({
                         className="button-primary auth-animated-btn"
                         onClick={onClose}
                       >
-                        Darslarni bošlaş <ArrowRight size={15} />
+                        Darslarni boşlaş <ArrowRight size={15} />
                       </Link>
                     )
                   ) : createdOrder.status === "rejected" ? (
@@ -1194,7 +1215,7 @@ export default function CourseCheckoutModal({
                           className="checkout-best-coupon-btn"
                           onClick={() => applyCouponInstant(bestCoupon.code)}
                         >
-                          1 bosișda -{bestCoupon.discountPercent}% qöllaş
+                          1 bosişda -{bestCoupon.discountPercent}% qöllaş
                         </button>
                       </div>
                       <div className="checkout-game-coupons-chips">
@@ -1229,21 +1250,29 @@ export default function CourseCheckoutModal({
                 )}
 
                 {activeDiscount && (
-                  <div className="checkout-savings-calculator" aria-label="Çegirma hisob-kitobi">
+                  <div
+                    key={`calc-${activeDiscount.code}-${activeDiscount.finalPriceText}`}
+                    className="checkout-savings-calculator is-slide-in"
+                    aria-label="Çegirma hisob-kitobi"
+                  >
                     <div className="checkout-calc-row">
                       <span>Asl narx</span>
-                      <span>{activeDiscount.originalPriceText}</span>
+                      <span className="checkout-calc-orig tabular-nums">
+                        {activeDiscount.originalPriceText}
+                      </span>
                     </div>
                     <div className="checkout-calc-row is-discount">
                       <span>
                         Çegirma ({appliedPromo ? appliedPromo.code : appliedReferral?.code} · -
                         {activeDiscount.discountPercent}%)
                       </span>
-                      <strong>-{activeDiscount.savingsText}</strong>
+                      <strong className="tabular-nums">-{activeDiscount.savingsText}</strong>
                     </div>
                     <div className="checkout-calc-row is-total">
                       <span>Yakuniy tölov</span>
-                      <strong>{activeDiscount.finalPriceText}</strong>
+                      <strong className="checkout-price-pop tabular-nums">
+                        {activeDiscount.finalPriceText}
+                      </strong>
                     </div>
                   </div>
                 )}

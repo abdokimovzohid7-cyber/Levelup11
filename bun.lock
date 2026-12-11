@@ -10,7 +10,6 @@
         "@types/three": "^0.187.0",
         "firebase": "^13.4.0",
         "firebase-admin": "^14.6.0",
-        "google-auth-library": "^11.4.0",
         "jspdf": "^4.2.1",
         "lucide-react": "^0.468.0",
         "next": "15.5.9",

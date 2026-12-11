@@ -75,6 +75,132 @@ export const WINTER_PROMO_TIERS: WinterPromoTier[] = [
   },
 ];
 
+export type SleighSkinId = "classic" | "golden" | "frost" | "neon";
+
+export interface SleighSkinDefinition {
+  id: SleighSkinId;
+  name: string;
+  tagline: string;
+  costCoins: number;
+  accentColor: string;
+  previewGradient: string;
+  trailLabel: string;
+}
+
+export const SLEIGH_SKINS: SleighSkinDefinition[] = [
+  {
+    id: "classic",
+    name: "Coca-Cola Klassik",
+    tagline: "Qizil lakli bayram çanasi va oltin şula izi",
+    costCoins: 0,
+    accentColor: "#f43f5e",
+    previewGradient: "linear-gradient(135deg, #be123c 0%, #e11d48 52%, #f59e0b 100%)",
+    trailLabel: "Oltin yulduz izi",
+  },
+  {
+    id: "golden",
+    name: "Oltin Kuryer",
+    tagline: "24K yaltiroq oltin korpus va zumrad bezaklar",
+    costCoins: 180,
+    accentColor: "#facc15",
+    previewGradient: "linear-gradient(135deg, #b45309 0%, #f59e0b 52%, #fef08a 100%)",
+    trailLabel: "Şampan-oltin nur",
+  },
+  {
+    id: "frost",
+    name: "Muz Ajdaho",
+    tagline: "Kristall moviy korpus va qutb muz yaltiraşi",
+    costCoins: 320,
+    accentColor: "#38bdf8",
+    previewGradient: "linear-gradient(135deg, #0369a1 0%, #0ea5e9 52%, #bae6fd 100%)",
+    trailLabel: "Arktik muz şulasi",
+  },
+  {
+    id: "neon",
+    name: "Neon Kiber-Çana",
+    tagline: "Tun binafşa korpus va elektr pushti neon izlar",
+    costCoins: 480,
+    accentColor: "#e879f9",
+    previewGradient: "linear-gradient(135deg, #312e81 0%, #9333ea 52%, #f43f5e 100%)",
+    trailLabel: "Kiber-neon plazma",
+  },
+];
+
+export type WinterGameBadgeId =
+  | "first_flight"
+  | "gift_master"
+  | "vip_courier"
+  | "combo_champ"
+  | "score_legend"
+  | "skin_collector";
+
+export interface WinterGameBadgeDefinition {
+  id: WinterGameBadgeId;
+  title: string;
+  shortTitle: string;
+  description: string;
+  accentColor: string;
+  glowColor: string;
+  targetLabel: string;
+}
+
+export const WINTER_GAME_BADGES: WinterGameBadgeDefinition[] = [
+  {
+    id: "first_flight",
+    title: "Ilk Parvoz",
+    shortTitle: "Ilk parvoz",
+    description: "Birinçi 3D kuryer parvozini muvaffaqiyatli yakunlaş",
+    accentColor: "#38bdf8",
+    glowColor: "rgba(56, 189, 248, 0.36)",
+    targetLabel: "1 ta parvoz",
+  },
+  {
+    id: "gift_master",
+    title: "Sovğa Ustasi",
+    shortTitle: "Sovğa ustasi",
+    description: "Qorli uylar tomiga jami 20+ ta sovğa yetkaziş",
+    accentColor: "#34d399",
+    glowColor: "rgba(52, 211, 153, 0.36)",
+    targetLabel: "20 ta sovğa",
+  },
+  {
+    id: "vip_courier",
+    title: "VIP Kuryer",
+    shortTitle: "VIP kuryer",
+    description: "3+ ta Oltin VIP uyga sovğa yetkaziş yoki 5 000+ ball",
+    accentColor: "#facc15",
+    glowColor: "rgba(250, 204, 21, 0.4)",
+    targetLabel: "3 ta VIP uy",
+  },
+  {
+    id: "combo_champ",
+    title: "Kombo Ustasi",
+    shortTitle: "Kombo x4+",
+    description: "Bir parvozda x4 va undan yuqori komboga erişiş",
+    accentColor: "#a78bfa",
+    glowColor: "rgba(167, 139, 250, 0.4)",
+    targetLabel: "x4 kombo",
+  },
+  {
+    id: "score_legend",
+    title: "TOP Rekordçi",
+    shortTitle: "10K+ rekord",
+    description: "Bir parvozda 10 000+ ball natijasini qayd etiş",
+    accentColor: "#fb7185",
+    glowColor: "rgba(251, 113, 133, 0.4)",
+    targetLabel: "10 000 ball",
+  },
+  {
+    id: "skin_collector",
+    title: "Çana Kolleksioneri",
+    shortTitle: "Kolleksioner",
+    description: "Garajdan kamida 2 ta 3D çana dizaynini oçiş",
+    accentColor: "#f59e0b",
+    glowColor: "rgba(245, 158, 11, 0.4)",
+    targetLabel: "2 ta çana",
+  },
+];
+
 export interface RedeemedGameCoupon {
   id: string;
   code: string;
@@ -94,6 +220,10 @@ export interface WinterGameWallet {
   bestRunCoins: number;
   totalRuns: number;
   totalDeliveries: number;
+  totalVipDeliveries?: number;
+  bestCombo?: number;
+  selectedSkin?: SleighSkinId;
+  unlockedSkins?: SleighSkinId[];
   dailyRunsDate: string;
   dailyRunsUsed: number;
   dailyBonusRunsEarned: number;
@@ -113,6 +243,63 @@ export interface WinterGameLeaderboardEntry {
   totalDeliveries: number;
   totalRuns: number;
   updatedAt: string;
+}
+
+export function getEarnedWinterBadgesFromStats(stats: {
+  totalRuns: number;
+  totalDeliveries: number;
+  bestScore: number;
+  totalVipDeliveries?: number;
+  bestCombo?: number;
+  unlockedSkinsCount?: number;
+}): WinterGameBadgeDefinition[] {
+  const earnedIds = new Set<WinterGameBadgeId>();
+  if (stats.totalRuns >= 1) earnedIds.add("first_flight");
+  if (stats.totalDeliveries >= 20) earnedIds.add("gift_master");
+  if ((stats.totalVipDeliveries ?? 0) >= 3 || stats.bestScore >= 5000) {
+    earnedIds.add("vip_courier");
+  }
+  if ((stats.bestCombo ?? 0) >= 4 || stats.bestScore >= 6500) {
+    earnedIds.add("combo_champ");
+  }
+  if (stats.bestScore >= 10000) earnedIds.add("score_legend");
+  if ((stats.unlockedSkinsCount ?? 1) >= 2) earnedIds.add("skin_collector");
+  return WINTER_GAME_BADGES.filter((b) => earnedIds.has(b.id));
+}
+
+export function getWalletBadgeProgress(
+  wallet: WinterGameWallet | null,
+  badgeId: WinterGameBadgeId,
+): { current: number; target: number; earned: boolean } {
+  const w = wallet;
+  const unlockedCount = Math.max(1, w?.unlockedSkins?.length ?? 1);
+  if (badgeId === "first_flight") {
+    const cur = w?.totalRuns ?? 0;
+    return { current: Math.min(cur, 1), target: 1, earned: cur >= 1 };
+  }
+  if (badgeId === "gift_master") {
+    const cur = w?.totalDeliveries ?? 0;
+    return { current: Math.min(cur, 20), target: 20, earned: cur >= 20 };
+  }
+  if (badgeId === "vip_courier") {
+    const vip = w?.totalVipDeliveries ?? 0;
+    const earned = vip >= 3 || (w?.bestScore ?? 0) >= 5000;
+    return { current: earned ? 3 : Math.min(vip, 3), target: 3, earned };
+  }
+  if (badgeId === "combo_champ") {
+    const combo = w?.bestCombo ?? 1;
+    const earned = combo >= 4 || (w?.bestScore ?? 0) >= 6500;
+    return { current: earned ? 4 : Math.min(combo, 4), target: 4, earned };
+  }
+  if (badgeId === "score_legend") {
+    const score = w?.bestScore ?? 0;
+    return { current: Math.min(score, 10000), target: 10000, earned: score >= 10000 };
+  }
+  return {
+    current: Math.min(unlockedCount, 2),
+    target: 2,
+    earned: unlockedCount >= 2,
+  };
 }
 
 function getTodayDateString(): string {
@@ -182,6 +369,10 @@ function createDefaultWallet(ownerKey: string): WinterGameWallet {
     bestRunCoins: 0,
     totalRuns: 0,
     totalDeliveries: 0,
+    totalVipDeliveries: 0,
+    bestCombo: 1,
+    selectedSkin: "classic",
+    unlockedSkins: ["classic"],
     dailyRunsDate: today,
     dailyRunsUsed: 0,
     dailyBonusRunsEarned: 0,
@@ -192,6 +383,24 @@ function createDefaultWallet(ownerKey: string): WinterGameWallet {
     redeemedCoupons: [],
     updatedAt: new Date().toISOString(),
   };
+}
+
+function normalizeSkins(wallet: WinterGameWallet): {
+  selectedSkin: SleighSkinId;
+  unlockedSkins: SleighSkinId[];
+} {
+  const validIds = new Set<SleighSkinId>(SLEIGH_SKINS.map((s) => s.id));
+  const rawList = Array.isArray(wallet.unlockedSkins) ? wallet.unlockedSkins : [];
+  const unlockedSet = new Set<SleighSkinId>(["classic"]);
+  for (const id of rawList) {
+    if (validIds.has(id)) unlockedSet.add(id);
+  }
+  const unlockedSkins = Array.from(unlockedSet);
+  const selectedSkin: SleighSkinId =
+    wallet.selectedSkin && unlockedSet.has(wallet.selectedSkin)
+      ? wallet.selectedSkin
+      : "classic";
+  return { selectedSkin, unlockedSkins };
 }
 
 function normalizeWalletForToday(wallet: WinterGameWallet): WinterGameWallet {
@@ -212,9 +421,15 @@ function normalizeWalletForToday(wallet: WinterGameWallet): WinterGameWallet {
     return c;
   });
 
+  const { selectedSkin, unlockedSkins } = normalizeSkins(wallet);
+
   if (wallet.dailyRunsDate !== today) {
     return {
       ...wallet,
+      selectedSkin,
+      unlockedSkins,
+      totalVipDeliveries: wallet.totalVipDeliveries ?? 0,
+      bestCombo: wallet.bestCombo ?? 1,
       dailyRunsDate: today,
       dailyRunsUsed: 0,
       dailyBonusRunsEarned:
@@ -227,6 +442,10 @@ function normalizeWalletForToday(wallet: WinterGameWallet): WinterGameWallet {
 
   return {
     ...wallet,
+    selectedSkin,
+    unlockedSkins,
+    totalVipDeliveries: wallet.totalVipDeliveries ?? 0,
+    bestCombo: wallet.bestCombo ?? 1,
     redeemedCoupons: syncedCoupons,
   };
 }
@@ -408,6 +627,18 @@ export function hydrateWinterGameWalletFromCloud(
           ? localBase.dailyBonusRunsEarned
           : 0;
 
+  const mergedSkinsSet = new Set<SleighSkinId>([
+    "classic",
+    ...(remote.unlockedSkins ?? []),
+    ...(localBase?.unlockedSkins ?? []),
+  ]);
+  const mergedSelectedSkin: SleighSkinId =
+    localBase?.selectedSkin && mergedSkinsSet.has(localBase.selectedSkin)
+      ? localBase.selectedSkin
+      : remote.selectedSkin && mergedSkinsSet.has(remote.selectedSkin)
+        ? remote.selectedSkin
+        : "classic";
+
   const merged = normalizeWalletForToday({
     ownerKey,
     coins: preferLocalBalance && localBase ? localBase.coins : remote.coins,
@@ -416,6 +647,13 @@ export function hydrateWinterGameWalletFromCloud(
     bestRunCoins: Math.max(remote.bestRunCoins, localBase?.bestRunCoins ?? 0),
     totalRuns: Math.max(remote.totalRuns, localBase?.totalRuns ?? 0),
     totalDeliveries: Math.max(remote.totalDeliveries, localBase?.totalDeliveries ?? 0),
+    totalVipDeliveries: Math.max(
+      remote.totalVipDeliveries ?? 0,
+      localBase?.totalVipDeliveries ?? 0,
+    ),
+    bestCombo: Math.max(remote.bestCombo ?? 1, localBase?.bestCombo ?? 1),
+    selectedSkin: mergedSelectedSkin,
+    unlockedSkins: Array.from(mergedSkinsSet),
     dailyRunsDate: today,
     dailyRunsUsed: sameDayRunsUsed,
     dailyBonusRunsEarned: sameDayBonus,
@@ -556,13 +794,27 @@ export function recordWinterGameRunResult(result: {
   score: number;
   coinsCollected: number;
   deliveriesCount: number;
+  vipDeliveriesCount?: number;
+  maxCombo?: number;
   isPracticeMode: boolean;
 }): {
   wallet: WinterGameWallet;
   coinsAwarded: number;
   firstRunWelcomeBonus: number;
+  newlyEarnedBadges: WinterGameBadgeDefinition[];
 } {
   const current = loadWinterGameWallet();
+  const prevBadges = new Set(
+    getEarnedWinterBadgesFromStats({
+      totalRuns: current.totalRuns,
+      totalDeliveries: current.totalDeliveries,
+      bestScore: current.bestScore,
+      totalVipDeliveries: current.totalVipDeliveries,
+      bestCombo: current.bestCombo,
+      unlockedSkinsCount: current.unlockedSkins?.length ?? 1,
+    }).map((b) => b.id),
+  );
+
   const dailyInfo = getRemainingDailyCoinRuns(current);
   const canEarnCoins = !result.isPracticeMode && dailyInfo.remaining > 0;
 
@@ -580,15 +832,69 @@ export function recordWinterGameRunResult(result: {
     bestRunCoins: Math.max(current.bestRunCoins, coinsAwarded),
     totalRuns: current.totalRuns + 1,
     totalDeliveries: current.totalDeliveries + Math.max(0, result.deliveriesCount),
+    totalVipDeliveries:
+      (current.totalVipDeliveries ?? 0) + Math.max(0, result.vipDeliveriesCount ?? 0),
+    bestCombo: Math.max(current.bestCombo ?? 1, Math.round(result.maxCombo ?? 1)),
     dailyRunsUsed: canEarnCoins ? current.dailyRunsUsed + 1 : current.dailyRunsUsed,
     firstRunBonusClaimed: current.firstRunBonusClaimed || canEarnCoins,
   });
+
+  const nextBadges = getEarnedWinterBadgesFromStats({
+    totalRuns: nextWallet.totalRuns,
+    totalDeliveries: nextWallet.totalDeliveries,
+    bestScore: nextWallet.bestScore,
+    totalVipDeliveries: nextWallet.totalVipDeliveries,
+    bestCombo: nextWallet.bestCombo,
+    unlockedSkinsCount: nextWallet.unlockedSkins?.length ?? 1,
+  });
+  const newlyEarnedBadges = nextBadges.filter((b) => !prevBadges.has(b.id));
 
   return {
     wallet: nextWallet,
     coinsAwarded,
     firstRunWelcomeBonus,
+    newlyEarnedBadges,
   };
+}
+
+export function unlockOrSelectSleighSkin(skinId: SleighSkinId):
+  | {
+      ok: true;
+      wallet: WinterGameWallet;
+      action: "unlocked" | "selected";
+      skin: SleighSkinDefinition;
+    }
+  | { ok: false; error: string } {
+  const skin = SLEIGH_SKINS.find((s) => s.id === skinId);
+  if (!skin) {
+    return { ok: false, error: "Tanlangan çana dizayni topilmadi." };
+  }
+  const current = loadWinterGameWallet();
+  const unlocked = new Set<SleighSkinId>(current.unlockedSkins ?? ["classic"]);
+  if (unlocked.has(skinId) || skin.costCoins === 0) {
+    unlocked.add(skinId);
+    const updated = saveWinterGameWallet({
+      ...current,
+      selectedSkin: skinId,
+      unlockedSkins: Array.from(unlocked),
+    });
+    return { ok: true, wallet: updated, action: "selected", skin };
+  }
+  if (current.coins < skin.costCoins) {
+    const need = skin.costCoins - current.coins;
+    return {
+      ok: false,
+      error: `«${skin.name}» çanasini oçiş uçun yana ${need} şirinlik kerak.`,
+    };
+  }
+  unlocked.add(skinId);
+  const updated = saveWinterGameWallet({
+    ...current,
+    coins: current.coins - skin.costCoins,
+    selectedSkin: skinId,
+    unlockedSkins: Array.from(unlocked),
+  });
+  return { ok: true, wallet: updated, action: "unlocked", skin };
 }
 
 export function toggleWinterGameSoundPref(enabled: boolean): WinterGameWallet {
