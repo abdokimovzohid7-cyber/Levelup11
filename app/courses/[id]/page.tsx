@@ -991,7 +991,7 @@ export default function CourseLessonsPage() {
             {/* Free Course Trial / Intro Video Section */}
             <section
               id="trial-video-preview"
-              className="course-trial-video-card"
+              className={`course-trial-video-card${trialVideoPlaybackUrl ? "" : " has-no-trial-video"}`}
               aria-label="Sinov video roligi"
             >
               <div className="trial-video-media-col">
@@ -1007,7 +1007,7 @@ export default function CourseLessonsPage() {
                   </div>
                 ) : (
                   <div className="trial-video-placeholder">
-                    <div className="preparing-icon-wrap">
+                    <div className="preparing-icon-wrap course-ico-play-halo">
                       <PlayCircle size={30} />
                     </div>
                     <strong>Sinov video roligi tayyorlanmoqda</strong>
@@ -1151,7 +1151,7 @@ export default function CourseLessonsPage() {
                   )
                 ) : (
                   <div className="trial-unlocked-note">
-                    <CheckCircle2 size={18} />
+                    <CheckCircle2 size={18} className="course-ico-shield" />
                     <span>
                       Sizda uşbu kursga kiriş huquqi faol. Quyidan
                       barça yuklangan darslarni körişingiz mumkin.

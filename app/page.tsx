@@ -456,13 +456,13 @@ export default function Home() {
           aria-label="Mobil navigatsiya"
         >
           <a href="#about" onClick={() => setMobileOpen(false)}>
-            Akademiya haqida
+            Akademiya
           </a>
           <a href="#courses" onClick={() => setMobileOpen(false)}>
             Kurslar
           </a>
           <a href="#bundles" onClick={() => setMobileOpen(false)}>
-            Kurs paketlari
+            Paketlar
           </a>
           <Link href="/teachers" onClick={() => setMobileOpen(false)}>
             Ustozlar
@@ -474,28 +474,28 @@ export default function Home() {
             XP va Level
           </Link>
           <Link href="/quiz" onClick={() => setMobileOpen(false)}>
-            Interactive Quiz
+            Quiz testlar
           </Link>
           <Link href="/certificates" onClick={() => setMobileOpen(false)}>
             Sertifikatlar
           </Link>
-          <Link href="/winter-game" onClick={() => setMobileOpen(false)}>
-            Yangi Yil Öyini 3D (-20%)
-          </Link>
           <a href="#corporate" onClick={() => setMobileOpen(false)}>
-            Korporativ ta’lim
+            Korporativ
           </a>
           <a href="#join" onClick={() => setMobileOpen(false)}>
             Boğlaniş
           </a>
-          <button
-            className="mobile-theme-toggle"
-            type="button"
-            onClick={toggleTheme}
+          <Link
+            href="/winter-game"
+            className="mobile-nav-featured"
+            onClick={() => setMobileOpen(false)}
           >
-            {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
-            {theme === "light" ? "Tungi rejim" : "Kunduzgi rejim"}
-          </button>
+            <span className="mobile-nav-featured-label">
+              <Gamepad2 size={14} />
+              3D Öyin (-20%)
+            </span>
+            <ArrowRight size={13} />
+          </Link>
           {user && (
             <>
               <Link
@@ -503,7 +503,7 @@ export default function Home() {
                 href="/profile/settings"
                 onClick={() => setMobileOpen(false)}
               >
-                Profil sozlamalari
+                Sozlamalar
               </Link>
               {user.role === "instructor" && (
                 <>
@@ -512,14 +512,14 @@ export default function Home() {
                     href="/admin"
                     onClick={() => setMobileOpen(false)}
                   >
-                    Admin paneli <ArrowRight size={15} />
+                    Admin <ArrowRight size={13} />
                   </Link>
                   <Link
                     className="mobile-nav-login"
                     href="/portal"
                     onClick={() => setMobileOpen(false)}
                   >
-                    Ustoz paneli
+                    Ustoz
                   </Link>
                 </>
               )}
@@ -538,7 +538,7 @@ export default function Home() {
                   savePortalUser(null);
                 }}
               >
-                Hisobdan çiqiş
+                Çiqiş
               </button>
             </>
           )}

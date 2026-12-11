@@ -15,6 +15,19 @@ export type CourierSoundEvent =
   | "powerup"
   | "turbo"
   | "shield"
+  | "bossAppear"
+  | "bossHit"
+  | "bossDefeat"
+  | "bossParry"
+  | "perfectDrop"
+  | "timeBonus"
+  | "candyRain"
+  | "mysteryBox"
+  | "trainWhistle"
+  | "trainHit"
+  | "stageUp"
+  | "windGust"
+  | "challengeWon"
   | "tick"
   | "finish";
 
@@ -25,6 +38,7 @@ export interface CourierHudSnapshot {
   coinsCollected: number;
   deliveries: number;
   vipDeliveries: number;
+  perfectDeliveries: number;
   combo: number;
   maxCombo: number;
   comboTimer: number;
@@ -33,6 +47,9 @@ export interface CourierHudSnapshot {
   maxShields: number;
   boostTimer: number;
   magnetTimer: number;
+  candyRainTimer: number;
+  giantTimer: number;
+  slowMoTimer: number;
   turboCharge: number;
   turboTimer: number;
   speedKmh: number;
@@ -40,6 +57,18 @@ export interface CourierHudSnapshot {
   reticleLocked: boolean;
   isCountdownUrgent: boolean;
   lastEventLabel: string | null;
+  stage: 1 | 2 | 3;
+  stageName: string;
+  stageMultiplier: number;
+  windDir: -1 | 0 | 1;
+  trainActive: boolean;
+  trainDeliveredCount: number;
+  bossActive: boolean;
+  bossHp: number;
+  bossMaxHp: number;
+  bossDefeated: boolean;
+  bossPhase2: boolean;
+  bossIncomingAttack: boolean;
 }
 
 export interface CourierSceneCallbacks {
@@ -51,6 +80,7 @@ export interface CourierSceneCallbacks {
     deliveries: number;
     vipDeliveries: number;
     maxCombo: number;
+    bossDefeated: boolean;
   }) => void;
 }
 
@@ -69,7 +99,90 @@ export interface CourierEngineController {
   dropGift: () => void;
   activateTurbo: () => void;
   setSleighSkin: (skin: SleighSkinId) => void;
+  triggerChallengeWinBonus: () => void;
   dispose: () => void;
+}
+
+interface CartoonReindeerRig {
+  group: THREE.Group;
+  frontLeftLeg: THREE.Group;
+  frontRightLeg: THREE.Group;
+  backLeftLeg: THREE.Group;
+  backRightLeg: THREE.Group;
+  headGroup: THREE.Group;
+  noseMat: THREE.MeshToonMaterial | null;
+  baseX: number;
+  phase: number;
+}
+
+interface ActiveBossShot {
+  mesh: THREE.Mesh;
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  life: number;
+  targetOrbIdx: number;
+}
+
+interface FrostDragonBossRig {
+  group: THREE.Group;
+  bodyMat: THREE.MeshStandardMaterial;
+  wingMat: THREE.MeshStandardMaterial;
+  leftWingPivot: THREE.Group;
+  rightWingPivot: THREE.Group;
+  headGroup: THREE.Group;
+  tailGroup: THREE.Group;
+  crownGroup: THREE.Group;
+  orbitGroup: THREE.Group;
+  eyeMat: THREE.MeshBasicMaterial;
+  mouthGlowMat: THREE.MeshStandardMaterial;
+}
+
+interface BossIceOrb {
+  group: THREE.Group;
+  coreMat: THREE.MeshStandardMaterial;
+  ringMat: THREE.MeshBasicMaterial;
+  active: boolean;
+  reflected: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+}
+
+interface PooledWinterBird {
+  group: THREE.Group;
+  leftWing: THREE.Group;
+  rightWing: THREE.Group;
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  phase: number;
+}
+
+interface HolidayTrainWagon {
+  offsetZ: number;
+  delivered: boolean;
+  padMat: THREE.MeshToonMaterial;
+  giftMesh: THREE.Group;
+  bounceTimer: number;
+}
+
+interface HolidayTrainRig {
+  group: THREE.Group;
+  smokePuffs: THREE.Mesh[];
+  wagons: HolidayTrainWagon[];
+  active: boolean;
+  spawned: boolean;
+  x: number;
+  z: number;
+  baseX: number;
 }
 
 interface PooledCoin {
@@ -96,7 +209,7 @@ interface PooledCottage {
   beaconRing: THREE.Mesh;
   beaconBeam: THREE.Mesh;
   vipCrown: THREE.Mesh;
-  roofMat: THREE.MeshToonMaterial;
+  roofMat: THREE.MeshStandardMaterial;
   padMat: THREE.MeshToonMaterial;
   beamMat: THREE.MeshBasicMaterial;
   windowMat: THREE.MeshStandardMaterial;
@@ -114,15 +227,18 @@ interface PooledHazard {
   group: THREE.Group;
   active: boolean;
   x: number;
+  baseX: number;
   y: number;
   z: number;
   rotSpeed: number;
   phase: number;
 }
 
+type PowerUpKind = "magnet" | "shield" | "time" | "candyRain" | "mystery";
+
 interface PooledPowerUp {
   group: THREE.Group;
-  kind: "magnet" | "shield";
+  kind: PowerUpKind;
   active: boolean;
   x: number;
   y: number;
@@ -140,6 +256,8 @@ interface ActiveGift {
   vy: number;
   vz: number;
   targetCottageIdx: number;
+  targetTrainWagonIdx: number;
+  wasBullseyeAim: boolean;
 }
 
 interface BurstParticle {
@@ -195,6 +313,9 @@ const BOOST_EXTRA_SPEED = 12;
 const TURBO_EXTRA_SPEED = 19;
 const TURBO_DURATION_SEC = 5.5;
 const MAGNET_DURATION_SEC = 7.5;
+const CANDY_RAIN_DURATION_SEC = 6.0;
+const GIANT_DURATION_SEC = 6.5;
+const SLOW_MO_DURATION_SEC = 5.5;
 const COMBO_MAX_DURATION = 6.5;
 const GIFT_FALL_SPEED = 14.5;
 const GIFT_DROP_COOLDOWN = 0.32;
@@ -687,6 +808,7 @@ function createCourierSleighGroup(
   thrusters: THREE.Mesh[];
   scarfTail: THREE.Mesh;
   hatPom: THREE.Mesh;
+  reindeer: CartoonReindeerRig[];
   applySkin: (skin: SleighSkinId) => { trailHex: number; lightHex: number };
 } {
   const group = new THREE.Group();
@@ -1144,6 +1266,212 @@ function createCourierSleighGroup(
     group.add(cap);
   }
 
+  // 7. Two Lively 3D Cartoon Flying Reindeer pulling the sleigh (Rudolph with glowing red nose!)
+  const furMat = new THREE.MeshToonMaterial({
+    color: 0xb46936,
+    gradientMap: toonGrad,
+  });
+  const bellyMat = new THREE.MeshToonMaterial({
+    color: 0xfde6c4,
+    gradientMap: toonGrad,
+  });
+  const antlerMat = new THREE.MeshToonMaterial({
+    color: 0xe7c89a,
+    gradientMap: toonGrad,
+  });
+  const hoofMat = new THREE.MeshToonMaterial({
+    color: 0x3b2314,
+    gradientMap: toonGrad,
+  });
+  const collarMat = new THREE.MeshToonMaterial({
+    color: 0xe11d48,
+    gradientMap: toonGrad,
+  });
+
+  const buildCartoonReindeer = (
+    sideX: number,
+    isRudolph: boolean,
+    phase: number,
+  ): CartoonReindeerRig => {
+    const rGroup = new THREE.Group();
+
+    // Plump oval cartoon torso
+    const torso = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 14, 12),
+      furMat,
+    );
+    torso.scale.set(0.84, 0.88, 1.38);
+    torso.castShadow = castShadow;
+    addCartoonOutline(torso, outlineMat, 1.08);
+    rGroup.add(torso);
+
+    // Cream chest fluff
+    const chest = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 12, 10),
+      bellyMat,
+    );
+    chest.position.set(0, -0.04, -0.25);
+    rGroup.add(chest);
+
+    // Cute cotton-puff tail
+    const tail = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 10, 8),
+      bellyMat,
+    );
+    tail.position.set(0, 0.14, 0.44);
+    rGroup.add(tail);
+
+    // Red harness collar + golden jingle bell
+    const collar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.21, 0.048, 8, 16),
+      collarMat,
+    );
+    collar.rotation.x = Math.PI * 0.42;
+    collar.position.set(0, 0.14, -0.26);
+    rGroup.add(collar);
+
+    const collarBell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.068, 10, 8),
+      goldMat,
+    );
+    collarBell.position.set(0, 0.04, -0.42);
+    rGroup.add(collarBell);
+
+    // Neck + Expressive Head Group
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.15, 0.34, 10),
+      furMat,
+    );
+    neck.position.set(0, 0.24, -0.32);
+    neck.rotation.x = 0.28;
+    rGroup.add(neck);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.44, -0.44);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.21, 14, 12),
+      furMat,
+    );
+    head.scale.set(0.95, 0.94, 1.24);
+    head.castShadow = castShadow;
+    addCartoonOutline(head, outlineMat, 1.08);
+    headGroup.add(head);
+
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), bellyMat);
+    snout.scale.set(0.95, 0.8, 1.15);
+    snout.position.set(0, -0.04, -0.22);
+    headGroup.add(snout);
+
+    let noseMat: THREE.MeshToonMaterial | null = null;
+    if (isRudolph) {
+      noseMat = new THREE.MeshToonMaterial({
+        color: 0xff1e42,
+        emissive: 0xff1e42,
+        emissiveIntensity: 1.65,
+        gradientMap: toonGrad,
+      });
+    }
+    const nose = new THREE.Mesh(
+      new THREE.SphereGeometry(isRudolph ? 0.088 : 0.065, 12, 10),
+      noseMat ?? hoofMat,
+    );
+    nose.position.set(0, -0.01, -0.36);
+    headGroup.add(nose);
+
+    const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const eyeDarkMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    for (const ex of [-0.11, 0.11]) {
+      const ew = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeWhiteMat);
+      ew.position.set(ex, 0.06, -0.18);
+      headGroup.add(ew);
+      const ep = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeDarkMat);
+      ep.position.set(ex * 1.04, 0.06, -0.22);
+      headGroup.add(ep);
+
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.19, 8), furMat);
+      ear.position.set(ex * 1.75, 0.15, 0.02);
+      ear.rotation.z = ex > 0 ? -0.85 : 0.85;
+      headGroup.add(ear);
+
+      const antlerMain = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.024, 0.032, 0.34, 6),
+        antlerMat,
+      );
+      antlerMain.position.set(ex * 1.15, 0.31, 0.0);
+      antlerMain.rotation.z = ex > 0 ? -0.35 : 0.35;
+      antlerMain.rotation.x = -0.18;
+      headGroup.add(antlerMain);
+
+      const antlerFork = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.022, 0.18, 6),
+        antlerMat,
+      );
+      antlerFork.position.set(ex * 1.55, 0.37, -0.06);
+      antlerFork.rotation.z = ex > 0 ? -0.9 : 0.9;
+      antlerFork.rotation.x = -0.35;
+      headGroup.add(antlerFork);
+    }
+
+    rGroup.add(headGroup);
+
+    // 4 Articulated Galloping Legs
+    const makeLeg = (lx: number, lz: number): THREE.Group => {
+      const pivot = new THREE.Group();
+      pivot.position.set(lx, -0.16, lz);
+      const upper = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.046, 0.36, 8),
+        furMat,
+      );
+      upper.position.y = -0.16;
+      const hoof = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.052, 0.06, 0.09, 8),
+        hoofMat,
+      );
+      hoof.position.y = -0.35;
+      pivot.add(upper, hoof);
+      rGroup.add(pivot);
+      return pivot;
+    };
+
+    const frontLeftLeg = makeLeg(-0.15, -0.26);
+    const frontRightLeg = makeLeg(0.15, -0.26);
+    const backLeftLeg = makeLeg(-0.15, 0.26);
+    const backRightLeg = makeLeg(0.15, 0.26);
+
+    rGroup.position.set(sideX, 0.28, -2.95);
+    group.add(rGroup);
+
+    // Curved Golden Reins connecting sleigh front to reindeer collar
+    const reinCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sideX * 0.82, 0.56, -1.16),
+      new THREE.Vector3(sideX * 0.94, 0.34, -2.02),
+      new THREE.Vector3(sideX, 0.42, -2.92),
+    ]);
+    const reinMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(reinCurve, 14, 0.026, 6, false),
+      goldMat,
+    );
+    group.add(reinMesh);
+
+    return {
+      group: rGroup,
+      frontLeftLeg,
+      frontRightLeg,
+      backLeftLeg,
+      backRightLeg,
+      headGroup,
+      noseMat,
+      baseX: sideX,
+      phase,
+    };
+  };
+
+  const reindeer: CartoonReindeerRig[] = [
+    buildCartoonReindeer(-0.62, true, 0),
+    buildCartoonReindeer(0.62, false, Math.PI * 0.72),
+  ];
+
   const applySkin = (skin: SleighSkinId): { trailHex: number; lightHex: number } => {
     if (skin === "golden") {
       cocaRedMat.color.setHex(0xf59e0b);
@@ -1230,7 +1558,158 @@ function createCourierSleighGroup(
     return { trailHex: 0xfacc15, lightHex: 0xffdf9e };
   };
 
-  return { group, rotors, thrusters, scarfTail, hatPom, applySkin };
+  return { group, rotors, thrusters, scarfTail, hatPom, reindeer, applySkin };
+}
+
+// ============================================================================
+// DISNEY / PIXAR STORYBOOK SMOOTH PROCEDURAL GEOMETRY BUILDERS
+// Zero sharp low-poly facets — soft curved silhouettes & pillowy snow forms
+// ============================================================================
+
+function createDisneyPineTierGeometry(
+  bottomRadius: number,
+  topRadius: number,
+  height: number,
+  radialSegments = 28,
+): THREE.LatheGeometry {
+  // Sweeping bell-skirted evergreen bough with plump rounded bottom lip and soft tip
+  const profile: THREE.Vector2[] = [
+    new THREE.Vector2(0.001, 0),
+    new THREE.Vector2(bottomRadius * 0.72, 0.02 * height),
+    new THREE.Vector2(bottomRadius * 0.96, 0.09 * height),
+    new THREE.Vector2(bottomRadius * 1.02, 0.19 * height),
+    new THREE.Vector2(bottomRadius * 0.92, 0.34 * height),
+    new THREE.Vector2(bottomRadius * 0.76, 0.52 * height),
+    new THREE.Vector2(bottomRadius * 0.56, 0.72 * height),
+    new THREE.Vector2(Math.max(topRadius * 1.15, bottomRadius * 0.32), 0.88 * height),
+    new THREE.Vector2(Math.max(topRadius, 0.06), 0.97 * height),
+    new THREE.Vector2(0.001, height),
+  ];
+  const geo = new THREE.LatheGeometry(profile, radialSegments);
+  // Subtle organic bough fullness wave (soft scalloped pine skirt, smooth normals)
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r > 0.05) {
+      const t = y / height;
+      const angle = Math.atan2(z, x);
+      const skirtWave = (1 - t) * Math.sin(angle * 7) * 0.075 * bottomRadius;
+      const scale = (r + skirtWave) / r;
+      pos.setX(i, x * scale);
+      pos.setZ(i, z * scale);
+      // Soft pillowy drape downward on outer lobes
+      pos.setY(i, y - (1 - t) * Math.max(0, Math.sin(angle * 7)) * 0.06 * height);
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createDisneySnowCollarGeometry(
+  outerRadius: number,
+  height: number,
+  radialSegments = 28,
+): THREE.LatheGeometry {
+  // Creamy marshmallow snow frosting draped smoothly over the top of a pine bough tier
+  const profile: THREE.Vector2[] = [
+    new THREE.Vector2(outerRadius * 0.62, 0.0),
+    new THREE.Vector2(outerRadius * 0.98, 0.08 * height),
+    new THREE.Vector2(outerRadius * 1.03, 0.24 * height),
+    new THREE.Vector2(outerRadius * 0.86, 0.52 * height),
+    new THREE.Vector2(outerRadius * 0.58, 0.8 * height),
+    new THREE.Vector2(outerRadius * 0.24, 0.96 * height),
+    new THREE.Vector2(0.001, height),
+  ];
+  const geo = new THREE.LatheGeometry(profile, radialSegments);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r > 0.05) {
+      const t = y / height;
+      const angle = Math.atan2(z, x);
+      const scallop = (1 - t) * Math.sin(angle * 7) * 0.08 * outerRadius;
+      const scale = (r + scallop) / r;
+      pos.setX(i, x * scale);
+      pos.setZ(i, z * scale);
+      pos.setY(i, y - (1 - t) * Math.sin(angle * 7 + 0.4) * 0.055 * height);
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createDisneyTrunkGeometry(): THREE.LatheGeometry {
+  // Gently root-flared curved storybook tree trunk
+  const pts: THREE.Vector2[] = [
+    new THREE.Vector2(0.001, 0),
+    new THREE.Vector2(0.36, 0.04),
+    new THREE.Vector2(0.3, 0.28),
+    new THREE.Vector2(0.24, 0.72),
+    new THREE.Vector2(0.2, 1.25),
+    new THREE.Vector2(0.16, 1.55),
+    new THREE.Vector2(0.001, 1.6),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 18);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createDisneyMountainGeometry(
+  radius: number,
+  height: number,
+  seed: number,
+  isSnowCap = false,
+): THREE.LatheGeometry {
+  // Smooth swooping Frozen/Disney alpine peak with rounded fairy-tale summit (zero sharp pyramids!)
+  const profile: THREE.Vector2[] = isSnowCap
+    ? [
+        new THREE.Vector2(radius * 0.96, 0),
+        new THREE.Vector2(radius * 1.0, 0.08 * height),
+        new THREE.Vector2(radius * 0.84, 0.34 * height),
+        new THREE.Vector2(radius * 0.56, 0.64 * height),
+        new THREE.Vector2(radius * 0.26, 0.88 * height),
+        new THREE.Vector2(radius * 0.09, 0.97 * height),
+        new THREE.Vector2(0.001, height),
+      ]
+    : [
+        new THREE.Vector2(radius * 1.05, 0),
+        new THREE.Vector2(radius * 0.92, 0.16 * height),
+        new THREE.Vector2(radius * 0.72, 0.38 * height),
+        new THREE.Vector2(radius * 0.5, 0.62 * height),
+        new THREE.Vector2(radius * 0.28, 0.82 * height),
+        new THREE.Vector2(radius * 0.11, 0.95 * height),
+        new THREE.Vector2(0.001, height),
+      ];
+  const geo = new THREE.LatheGeometry(profile, 36);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    const t = Math.max(0, Math.min(1, y / height));
+    if (r > 0.08) {
+      const a = Math.atan2(z, x);
+      const ridge =
+        (Math.sin(a * 3 + seed) * 0.11 + Math.cos(a * 5 - seed * 1.3) * 0.055) *
+        (1 - t * 0.72);
+      const scale = 1 + ridge;
+      pos.setX(i, x * scale);
+      pos.setZ(i, z * scale);
+      if (isSnowCap) {
+        // Soft creamy undulating snow line along the mountain shoulder
+        pos.setY(i, y + (1 - t) * Math.sin(a * 4 + seed) * 0.12 * height);
+      }
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function createCottagePoolItem(
@@ -1242,30 +1721,34 @@ function createCottagePoolItem(
 ): PooledCottage {
   const group = new THREE.Group();
 
-  // Cheerful storybook pastel tint variations on gingerbread cabins
+  // Warm Disney gingerbread storybook cottages with soft velvety shading
   const wallTints = [0xffe4c4, 0xffedd5, 0xfef3c7, 0xfce7f3];
-  const wallMat = new THREE.MeshToonMaterial({
+  const wallMat = new THREE.MeshStandardMaterial({
     map: cabinWallTex,
     color: wallTints[variantIdx % wallTints.length],
-    gradientMap: toonGrad,
+    roughness: 0.78,
+    metalness: 0.02,
   });
-  const roofMat = new THREE.MeshToonMaterial({
-    color: 0xffffff,
-    gradientMap: toonGrad,
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fcff,
+    roughness: 0.82,
+    metalness: 0.02,
   });
-  const trimMat = new THREE.MeshToonMaterial({
+  const trimMat = new THREE.MeshStandardMaterial({
     color: 0x9a3412,
-    gradientMap: toonGrad,
+    roughness: 0.72,
+    metalness: 0.04,
   });
   const windowMat = new THREE.MeshStandardMaterial({
     color: 0xfef08a,
     emissive: 0xfbbf24,
-    emissiveIntensity: 1.75,
+    emissiveIntensity: 1.85,
     roughness: 0.2,
   });
-  const chimneyMat = new THREE.MeshToonMaterial({
+  const chimneyMat = new THREE.MeshStandardMaterial({
     color: 0xdc2626,
-    gradientMap: toonGrad,
+    roughness: 0.72,
+    metalness: 0.04,
   });
   const padMat = new THREE.MeshToonMaterial({
     color: 0x38bdf8,
@@ -1281,75 +1764,116 @@ function createCottagePoolItem(
     side: THREE.DoubleSide,
   });
 
-  // Chunky Cartoon Storybook Cabin Walls
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.72, 1.72, 2.52), wallMat);
+  // Warm Storybook Cabin Walls + softly rounded timber corner logs
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.68, 1.7, 2.48), wallMat);
   cabin.position.y = 0.86;
   cabin.castShadow = castShadow;
   cabin.receiveShadow = true;
-  addCartoonOutline(cabin, outlineMat, 1.045);
   group.add(cabin);
 
-  // Cozy front doorway + evergreen holiday wreath
+  const cornerLogGeo = new THREE.CylinderGeometry(0.13, 0.14, 1.72, 12);
+  for (const [cx, cz] of [
+    [-1.34, -1.24],
+    [1.34, -1.24],
+    [-1.34, 1.24],
+    [1.34, 1.24],
+  ]) {
+    const cornerLog = new THREE.Mesh(cornerLogGeo, trimMat);
+    cornerLog.position.set(cx, 0.86, cz);
+    group.add(cornerLog);
+  }
+
+  // Cozy arched doorway + evergreen holiday wreath
   const door = new THREE.Mesh(
-    new THREE.BoxGeometry(0.6, 1.02, 0.1),
+    new THREE.CapsuleGeometry(0.3, 0.48, 8, 12),
     trimMat,
   );
-  door.position.set(0, 0.58, 1.28);
+  door.scale.set(1, 1, 0.24);
+  door.position.set(0, 0.56, 1.25);
   group.add(door);
 
   const wreath = new THREE.Mesh(
-    new THREE.TorusGeometry(0.18, 0.055, 8, 14),
-    new THREE.MeshToonMaterial({
+    new THREE.TorusGeometry(0.19, 0.06, 10, 18),
+    new THREE.MeshStandardMaterial({
       color: 0x22c55e,
-      gradientMap: toonGrad,
+      roughness: 0.65,
     }),
   );
-  wreath.position.set(0, 0.8, 1.36);
+  wreath.position.set(0, 0.82, 1.34);
   group.add(wreath);
 
   // Warm glowing golden storybook windows on sides & front
   const winGeo = new THREE.BoxGeometry(0.54, 0.54, 0.09);
   for (const sx of [-0.8, 0.8]) {
     const winFront = new THREE.Mesh(winGeo, windowMat);
-    winFront.position.set(sx, 1.02, 1.28);
+    winFront.position.set(sx, 1.02, 1.26);
     group.add(winFront);
   }
   const sideWinGeo = new THREE.BoxGeometry(0.09, 0.54, 0.68);
-  for (const sx of [-1.38, 1.38]) {
+  for (const sx of [-1.36, 1.36]) {
     const winSide = new THREE.Mesh(sideWinGeo, windowMat);
     winSide.position.set(sx, 0.98, 0);
     group.add(winSide);
   }
 
-  // Timber base trim + puffy marshmallow snow roof eaves
-  const porch = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.22, 2.78), trimMat);
+  // Soft snow-banked porch base
+  const porch = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.22, 2.76), trimMat);
   porch.position.y = 0.11;
   group.add(porch);
 
-  const snowEave = new THREE.Mesh(
-    new THREE.BoxGeometry(3.12, 0.22, 2.92),
-    new THREE.MeshToonMaterial({ color: 0xf8fcff, gradientMap: toonGrad }),
-  );
-  snowEave.position.y = 1.72;
-  addCartoonOutline(snowEave, outlineMat, 1.04);
-  group.add(snowEave);
+  // Plush rounded marshmallow snow bolsters hugging the roof eaves (zero sharp box edges!)
+  const eaveSnowMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fcff,
+    roughness: 0.84,
+    metalness: 0.01,
+  });
+  const eaveFrontGeo = new THREE.CapsuleGeometry(0.22, 2.72, 10, 14);
+  for (const ez of [-1.38, 1.38]) {
+    const bolster = new THREE.Mesh(eaveFrontGeo, eaveSnowMat);
+    bolster.rotation.z = Math.PI / 2;
+    bolster.position.set(0, 1.72, ez);
+    group.add(bolster);
+  }
+  const eaveSideGeo = new THREE.CapsuleGeometry(0.22, 2.52, 10, 14);
+  for (const ex of [-1.48, 1.48]) {
+    const bolster = new THREE.Mesh(eaveSideGeo, eaveSnowMat);
+    bolster.rotation.x = Math.PI / 2;
+    bolster.position.set(ex, 1.72, 0);
+    group.add(bolster);
+  }
 
-  // Thick marshmallow snow-covered pitched cartoon roof
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.38, 4), roofMat);
-  roof.rotation.y = Math.PI / 4;
-  roof.position.y = 2.38;
+  // Smooth curved Disney storybook snow-dome gable roof (zero pointy pyramid!)
+  const roofProfile: THREE.Vector2[] = [
+    new THREE.Vector2(2.12, 0),
+    new THREE.Vector2(1.98, 0.18),
+    new THREE.Vector2(1.52, 0.66),
+    new THREE.Vector2(0.92, 1.08),
+    new THREE.Vector2(0.36, 1.34),
+    new THREE.Vector2(0.001, 1.42),
+  ];
+  const roofGeo = new THREE.LatheGeometry(roofProfile, 24);
+  roofGeo.computeVertexNormals();
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.scale.set(1.04, 1.0, 0.96);
+  roof.position.y = 1.66;
   roof.castShadow = castShadow;
-  addCartoonOutline(roof, outlineMat, 1.045);
   group.add(roof);
 
-  // Chunky brick-red cartoon chimney + puffy animated smoke balls
+  // Chunky rounded storybook chimney + snow rim + puffy animated smoke balls
   const chimney = new THREE.Mesh(
-    new THREE.BoxGeometry(0.52, 0.96, 0.52),
+    new THREE.CylinderGeometry(0.26, 0.3, 0.96, 14),
     chimneyMat,
   );
-  chimney.position.set(0.64, 2.5, -0.35);
-  addCartoonOutline(chimney, outlineMat, 1.07);
+  chimney.position.set(0.74, 2.48, -0.35);
   group.add(chimney);
+
+  const chimneySnowRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.26, 0.085, 10, 18),
+    eaveSnowMat,
+  );
+  chimneySnowRim.rotation.x = Math.PI / 2;
+  chimneySnowRim.position.set(0.74, 2.94, -0.35);
+  group.add(chimneySnowRim);
 
   const smokeMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
@@ -1703,6 +2227,7 @@ function createFrostHazardPoolItem(
     group,
     active: false,
     x: 0,
+    baseX: 0,
     y: 0,
     z: 0,
     rotSpeed: 1.4 + Math.random() * 0.9,
@@ -1711,7 +2236,7 @@ function createFrostHazardPoolItem(
 }
 
 function createPowerUpPoolItem(
-  kind: "magnet" | "shield",
+  kind: PowerUpKind,
   toonGrad: THREE.DataTexture,
   outlineMat: THREE.MeshBasicMaterial,
 ): PooledPowerUp {
@@ -1758,7 +2283,7 @@ function createPowerUpPoolItem(
     );
     halo.rotation.x = Math.PI * 0.18;
     group.add(halo);
-  } else {
+  } else if (kind === "shield") {
     // Chunky Cartoon Shield & Star Crystal: faceted emerald-cyan gem + golden star core
     const shieldMat = new THREE.MeshToonMaterial({
       color: 0x34d399,
@@ -1797,6 +2322,133 @@ function createPowerUpPoolItem(
     );
     halo.rotation.y = Math.PI * 0.25;
     group.add(halo);
+  } else if (kind === "time") {
+    // Golden Disney Pocket Hourglass (+5s Time Bonus)
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.5,
+      metalness: 0.78,
+      roughness: 0.22,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 1.15,
+      roughness: 0.12,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const capGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.16, 18);
+    const topCap = new THREE.Mesh(capGeo, goldMat);
+    topCap.position.y = 0.68;
+    const botCap = new THREE.Mesh(capGeo, goldMat);
+    botCap.position.y = -0.68;
+    const topBulb = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.68, 16), glassMat);
+    topBulb.rotation.x = Math.PI;
+    topBulb.position.y = 0.34;
+    const botBulb = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.68, 16), glassMat);
+    botBulb.position.y = -0.34;
+    group.add(topCap, botCap, topBulb, botBulb);
+
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.14, 0.065, 8, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0.9,
+      }),
+    );
+    halo.rotation.x = Math.PI * 0.22;
+    group.add(halo);
+  } else if (kind === "candyRain") {
+    // Sparkling Rainbow Candy Star (6s Candy Rain)
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.66, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xf472b6,
+        emissive: 0xdb2777,
+        emissiveIntensity: 0.95,
+        roughness: 0.18,
+      }),
+    );
+    addCartoonOutline(core, outlineMat, 1.07);
+    group.add(core);
+
+    const orbColors = [0xfef08a, 0x38bdf8, 0x34d399, 0xfb7185];
+    const orbGeo = new THREE.SphereGeometry(0.22, 12, 10);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const orb = new THREE.Mesh(
+        orbGeo,
+        new THREE.MeshStandardMaterial({
+          color: orbColors[i],
+          emissive: orbColors[i],
+          emissiveIntensity: 0.75,
+          roughness: 0.2,
+        }),
+      );
+      orb.position.set(Math.cos(a) * 0.96, Math.sin(a * 2) * 0.22, Math.sin(a) * 0.96);
+      group.add(orb);
+    }
+
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.065, 8, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.88,
+      }),
+    );
+    halo.rotation.x = Math.PI * 0.35;
+    group.add(halo);
+  } else {
+    // Sirli Yangi Yil Sandiği (Golden-Violet Mystery Chest)
+    const chestMat = new THREE.MeshStandardMaterial({
+      color: 0x7c3aed,
+      emissive: 0x4c1d95,
+      emissiveIntensity: 0.65,
+      roughness: 0.28,
+      metalness: 0.25,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.6,
+      metalness: 0.82,
+      roughness: 0.18,
+    });
+    const baseBox = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.68, 0.82), chestMat);
+    baseBox.position.y = -0.14;
+    addCartoonOutline(baseBox, outlineMat, 1.06);
+    const lid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.41, 0.41, 1.08, 16, 1, false, 0, Math.PI),
+      chestMat,
+    );
+    lid.rotation.z = Math.PI / 2;
+    lid.position.y = 0.2;
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.86, 0.88), trimMat);
+    strap.position.y = 0.04;
+    const lockGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xfacc15,
+        emissiveIntensity: 1.5,
+        roughness: 0.1,
+      }),
+    );
+    lockGem.position.set(0, 0.06, 0.48);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.16, 0.065, 8, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xc084fc,
+        transparent: true,
+        opacity: 0.9,
+      }),
+    );
+    halo.rotation.x = Math.PI * 0.2;
+    group.add(baseBox, lid, strap, lockGem, halo);
   }
 
   group.visible = false;
@@ -1808,6 +2460,519 @@ function createPowerUpPoolItem(
     y: 0,
     z: 0,
     phase: Math.random() * Math.PI * 2,
+  };
+}
+
+function createFrostDragonBossGroup(
+  outlineMat: THREE.MeshBasicMaterial,
+): FrostDragonBossRig {
+  const group = new THREE.Group();
+
+  // Smooth Disney/Pixar Frost Dragon ("Muz Ajdahosi")
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x0ea5e9,
+    emissive: 0x1e3a8a,
+    emissiveIntensity: 0.48,
+    roughness: 0.34,
+    metalness: 0.18,
+  });
+  const bellyMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.25,
+    roughness: 0.45,
+  });
+  const wingMat = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.62,
+    roughness: 0.22,
+    transparent: true,
+    opacity: 0.92,
+    side: THREE.DoubleSide,
+  });
+  const hornMat = new THREE.MeshStandardMaterial({
+    color: 0xfef9c3,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.32,
+    roughness: 0.2,
+    metalness: 0.55,
+  });
+  const spineCrystalMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 1.15,
+    roughness: 0.14,
+  });
+
+  // Sculpted plump Disney dragon torso & frosted chest
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(1.65, 24, 18), bodyMat);
+  torso.scale.set(1.06, 0.96, 1.32);
+  addCartoonOutline(torso, outlineMat, 1.05);
+  group.add(torso);
+
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(1.18, 20, 16), bellyMat);
+  belly.scale.set(0.95, 0.85, 0.72);
+  belly.position.set(0, -0.32, 1.02);
+  group.add(belly);
+
+  // Spine crystal crests along the back
+  const crestGeo = new THREE.ConeGeometry(0.28, 0.95, 10);
+  for (let i = 0; i < 4; i++) {
+    const crest = new THREE.Mesh(crestGeo, spineCrystalMat);
+    crest.position.set(0, 1.48 - i * 0.18, 0.55 - i * 0.78);
+    crest.rotation.x = -0.35 - i * 0.08;
+    group.add(crest);
+  }
+
+  // Expressive Disney Dragon Head + Glowing Frost Breath Mouth + Horns + Royal Crown
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.92, 1.65);
+
+  const headSkull = new THREE.Mesh(new THREE.SphereGeometry(1.02, 22, 18), bodyMat);
+  headSkull.scale.set(1.02, 0.92, 1.12);
+  addCartoonOutline(headSkull, outlineMat, 1.05);
+  headGroup.add(headSkull);
+
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.68, 18, 14), bodyMat);
+  snout.scale.set(0.95, 0.72, 1.24);
+  snout.position.set(0, -0.14, 0.92);
+  addCartoonOutline(snout, outlineMat, 1.06);
+  headGroup.add(snout);
+
+  const mouthGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 1.4,
+    roughness: 0.1,
+  });
+  const mouthCore = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), mouthGlowMat);
+  mouthCore.scale.set(1.1, 0.55, 0.85);
+  mouthCore.position.set(0, -0.42, 1.12);
+  headGroup.add(mouthCore);
+
+  // Expressive glowing eyes & dramatic brow ridges
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 12), eyeMat);
+    eye.position.set(side * 0.52, 0.24, 0.86);
+    headGroup.add(eye);
+
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), pupilMat);
+    pupil.position.set(side * 0.52, 0.23, 1.08);
+    headGroup.add(pupil);
+
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.28, 12), hornMat);
+    horn.position.set(side * 0.66, 0.98, -0.18);
+    horn.rotation.set(-0.55, 0, side * -0.44);
+    addCartoonOutline(horn, outlineMat, 1.06);
+    headGroup.add(horn);
+  }
+
+  // Floating Royal Frost Crown above the Dragon's head
+  const crownGroup = new THREE.Group();
+  crownGroup.position.set(0, 1.38, 0.05);
+  const crownGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.48,
+    metalness: 0.85,
+    roughness: 0.18,
+  });
+  const crownBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.72, 0.6, 0.36, 16),
+    crownGoldMat,
+  );
+  crownGroup.add(crownBand);
+  const spikeGeo = new THREE.ConeGeometry(0.18, 0.54, 10);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const spike = new THREE.Mesh(spikeGeo, crownGoldMat);
+    spike.position.set(Math.sin(a) * 0.56, 0.38, Math.cos(a) * 0.56);
+    crownGroup.add(spike);
+  }
+  headGroup.add(crownGroup);
+  group.add(headGroup);
+
+  // Articulated Left & Right Majestic Dragon Wings
+  const buildDragonWing = (side: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 1.45, 0.52, -0.1);
+
+    const arm = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.14, 3.1, 12),
+      bodyMat,
+    );
+    arm.rotation.z = side * -Math.PI * 0.44;
+    arm.position.set(side * 1.45, 0.35, 0);
+    pivot.add(arm);
+
+    const membraneShape = new THREE.Shape();
+    membraneShape.moveTo(0, 0.25);
+    membraneShape.quadraticCurveTo(side * 1.6, 0.95, side * 3.3, 0.45);
+    membraneShape.quadraticCurveTo(side * 2.5, -0.55, side * 2.0, -1.25);
+    membraneShape.quadraticCurveTo(side * 1.15, -0.82, 0, -1.05);
+    membraneShape.closePath();
+
+    const membrane = new THREE.Mesh(new THREE.ShapeGeometry(membraneShape, 12), wingMat);
+    membrane.position.set(0, 0.1, -0.08);
+    pivot.add(membrane);
+
+    const tipClaw = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.58, 10), hornMat);
+    tipClaw.position.set(side * 3.05, 0.56, 0.02);
+    tipClaw.rotation.z = side * -1.15;
+    pivot.add(tipClaw);
+
+    return pivot;
+  };
+
+  const leftWingPivot = buildDragonWing(-1);
+  const rightWingPivot = buildDragonWing(1);
+  group.add(leftWingPivot, rightWingPivot);
+
+  // Articulated Curved Dragon Tail with Frost Crystal Fin
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, -0.35, -1.75);
+  for (let t = 0; t < 4; t++) {
+    const seg = new THREE.Mesh(
+      new THREE.SphereGeometry(0.76 - t * 0.14, 14, 12),
+      bodyMat,
+    );
+    seg.position.set(0, -t * 0.14, -t * 0.72);
+    tailGroup.add(seg);
+  }
+  const tailFin = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), spineCrystalMat);
+  tailFin.scale.set(1.25, 0.35, 1.45);
+  tailFin.position.set(0, -0.55, -2.85);
+  tailGroup.add(tailFin);
+  group.add(tailGroup);
+
+  // Orbiting 6-Shard Crystal Shield Ring
+  const orbitGroup = new THREE.Group();
+  const shardGeo = new THREE.OctahedronGeometry(0.34, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const shard = new THREE.Mesh(shardGeo, spineCrystalMat);
+    shard.position.set(Math.cos(a) * 3.25, Math.sin(a * 2) * 0.42, Math.sin(a) * 3.25);
+    orbitGroup.add(shard);
+  }
+  group.add(orbitGroup);
+
+  group.visible = false;
+  return {
+    group,
+    bodyMat,
+    wingMat,
+    leftWingPivot,
+    rightWingPivot,
+    headGroup,
+    tailGroup,
+    crownGroup,
+    orbitGroup,
+    eyeMat,
+    mouthGlowMat,
+  };
+}
+
+function createBossIceOrbItem(outlineMat: THREE.MeshBasicMaterial): BossIceOrb {
+  const group = new THREE.Group();
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 1.5,
+    roughness: 0.14,
+  });
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.66, 1), coreMat);
+  addCartoonOutline(core, outlineMat, 1.1);
+  group.add(core);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xf43f5e,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+  });
+  const warningRing = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.085, 8, 28), ringMat);
+  group.add(warningRing);
+
+  group.visible = false;
+  return {
+    group,
+    coreMat,
+    ringMat,
+    active: false,
+    reflected: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    life: 0,
+  };
+}
+
+function createWinterBirdPoolItem(
+  toonGrad: THREE.DataTexture,
+  outlineMat: THREE.MeshBasicMaterial,
+): PooledWinterBird {
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0xbae6fd,
+    emissiveIntensity: 0.25,
+    roughness: 0.65,
+  });
+  const wingTipMat = new THREE.MeshToonMaterial({
+    color: 0x94a3b8,
+    gradientMap: toonGrad,
+  });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 14), bodyMat);
+  body.scale.set(0.95, 0.82, 1.24);
+  addCartoonOutline(body, outlineMat, 1.07);
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 14), bodyMat);
+  head.position.set(0, 0.24, 0.45);
+  addCartoonOutline(head, outlineMat, 1.07);
+  group.add(head);
+
+  const beak = new THREE.Mesh(
+    new THREE.ConeGeometry(0.11, 0.28, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35 }),
+  );
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 0.2, 0.86);
+  group.add(beak);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), eyeMat);
+    eye.position.set(s * 0.16, 0.3, 0.76);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), pupilMat);
+    pupil.position.set(s * 0.16, 0.3, 0.85);
+    group.add(eye, pupil);
+  }
+
+  const makeWing = (side: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.45, 0.14, 0.02);
+    const feather = new THREE.Mesh(new THREE.SphereGeometry(0.54, 14, 10), bodyMat);
+    feather.scale.set(1.75, 0.22, 0.72);
+    feather.position.set(side * 0.65, 0, 0);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), wingTipMat);
+    tip.scale.set(1.4, 0.2, 0.6);
+    tip.position.set(side * 1.32, 0, -0.04);
+    pivot.add(feather, tip);
+    return pivot;
+  };
+  const leftWing = makeWing(-1);
+  const rightWing = makeWing(1);
+  group.add(leftWing, rightWing);
+
+  group.visible = false;
+  return {
+    group,
+    leftWing,
+    rightWing,
+    active: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    phase: Math.random() * Math.PI * 2,
+  };
+}
+
+function createHolidayTrainGroup(
+  giftTextures: THREE.CanvasTexture[],
+  toonGrad: THREE.DataTexture,
+  outlineMat: THREE.MeshBasicMaterial,
+): HolidayTrainRig {
+  const group = new THREE.Group();
+  const redMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    emissive: 0x7f1d1d,
+    emissiveIntensity: 0.35,
+    roughness: 0.28,
+    metalness: 0.24,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.5,
+    metalness: 0.82,
+    roughness: 0.2,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.48,
+    metalness: 0.45,
+  });
+  const windowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.65,
+    roughness: 0.15,
+  });
+
+  // Locomotive (leading at local z = +1.8, facing +Z toward sleigh!)
+  const loco = new THREE.Group();
+  loco.position.set(0, 0, 1.4);
+
+  const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.96, 3.2, 20), redMat);
+  boiler.rotation.x = Math.PI / 2;
+  boiler.position.set(0, 1.48, 0.45);
+  addCartoonOutline(boiler, outlineMat, 1.04);
+  loco.add(boiler);
+
+  const goldBand = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.1, 10, 24), goldMat);
+  goldBand.position.set(0, 1.48, 1.4);
+  loco.add(goldBand);
+
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.25, 1.85), redMat);
+  cab.position.set(0, 1.85, -1.65);
+  addCartoonOutline(cab, outlineMat, 1.04);
+  loco.add(cab);
+
+  const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.26, 2.15), goldMat);
+  cabRoof.position.set(0, 3.06, -1.65);
+  loco.add(cabRoof);
+
+  const cabWin = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.82, 1.05), windowMat);
+  cabWin.position.set(0, 2.22, -1.65);
+  loco.add(cabWin);
+
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.26, 1.18, 14), darkMat);
+  chimney.position.set(0, 2.75, 1.25);
+  loco.add(chimney);
+
+  const headlamp = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 12), windowMat);
+  headlamp.position.set(0, 1.65, 2.08);
+  loco.add(headlamp);
+
+  const lightBeam = new THREE.Mesh(
+    new THREE.ConeGeometry(1.75, 4.6, 16, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.2,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  lightBeam.rotation.x = -Math.PI / 2;
+  lightBeam.position.set(0, 1.65, 4.35);
+  loco.add(lightBeam);
+
+  const cowcatcher = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.15, 4), goldMat);
+  cowcatcher.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+  cowcatcher.position.set(0, 0.65, 2.25);
+  loco.add(cowcatcher);
+
+  // Rising cartoon steam puffs above chimney
+  const smokePuffs: THREE.Mesh[] = [];
+  const puffMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0xe0f2fe,
+    emissiveIntensity: 0.35,
+    roughness: 0.9,
+    transparent: true,
+    opacity: 0.84,
+  });
+  const puffGeo = new THREE.SphereGeometry(0.46, 12, 10);
+  for (let i = 0; i < 4; i++) {
+    const puff = new THREE.Mesh(puffGeo, puffMat);
+    puff.position.set(0, 3.6 + i * 0.7, 2.65);
+    group.add(puff);
+    smokePuffs.push(puff);
+  }
+  group.add(loco);
+
+  // 3 Gift-Target Express Wagons trailing behind the locomotive
+  const wagons: HolidayTrainWagon[] = [];
+  const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.22, 14);
+  wheelGeo.rotateZ(Math.PI / 2);
+
+  for (let w = 0; w < 3; w++) {
+    const offsetZ = -3.6 - w * 4.9;
+    const wagonGroup = new THREE.Group();
+    wagonGroup.position.set(0, 0, offsetZ);
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.38, 4.15), redMat);
+    chassis.position.set(0, 1.18, 0);
+    addCartoonOutline(chassis, outlineMat, 1.04);
+    wagonGroup.add(chassis);
+
+    const sideGold = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.22, 4.22), goldMat);
+    sideGold.position.set(0, 1.78, 0);
+    wagonGroup.add(sideGold);
+
+    const sideWindows = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.56, 2.9), windowMat);
+    sideWindows.position.set(0, 1.24, 0);
+    wagonGroup.add(sideWindows);
+
+    for (const wx of [-1.1, 1.1]) {
+      for (const wz of [-1.25, 1.25]) {
+        const wheel = new THREE.Mesh(wheelGeo, darkMat);
+        wheel.position.set(wx, 0.44, wz);
+        wagonGroup.add(wheel);
+      }
+    }
+
+    const padMat = new THREE.MeshToonMaterial({
+      color: 0xfacc15,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.9,
+      gradientMap: toonGrad,
+    });
+    const landingPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.12, 1.22, 0.16, 22),
+      padMat,
+    );
+    landingPad.position.set(0, 1.96, 0);
+    wagonGroup.add(landingPad);
+
+    // Celebratory giant delivered gift that pops onto the wagon when hit!
+    const giftMesh = new THREE.Group();
+    const gBox = new THREE.Mesh(
+      new THREE.BoxGeometry(1.24, 1.1, 1.24),
+      new THREE.MeshToonMaterial({
+        map: giftTextures[w % giftTextures.length],
+        gradientMap: toonGrad,
+      }),
+    );
+    addCartoonOutline(gBox, outlineMat, 1.06);
+    const gBow = new THREE.Mesh(new THREE.TorusKnotGeometry(0.28, 0.08, 22, 6), goldMat);
+    gBow.position.y = 0.68;
+    giftMesh.add(gBox, gBow);
+    giftMesh.position.set(0, 2.55, 0);
+    giftMesh.visible = false;
+    wagonGroup.add(giftMesh);
+
+    group.add(wagonGroup);
+    wagons.push({
+      offsetZ,
+      delivered: false,
+      padMat,
+      giftMesh,
+      bounceTimer: 0,
+    });
+  }
+
+  group.visible = false;
+  return {
+    group,
+    smokePuffs,
+    wagons,
+    active: false,
+    spawned: false,
+    x: 0,
+    z: -125,
+    baseX: 0,
   };
 }
 
@@ -1938,6 +3103,18 @@ export function mountWinterCourierScene(
     magnet: createComicPopupTexture("MAGNIT!", "#fbcfe8", "#ec4899", "#831843"),
     smash: createComicPopupTexture("BUM! +25", "#bae6fd", "#38bdf8", "#1e3a8a"),
     hit: createComicPopupTexture("VOY!", "#fecdd3", "#f43f5e", "#881337"),
+    bossHit: createComicPopupTexture("ZARB! +35", "#fef08a", "#f97316", "#7c2d12"),
+    jackpot: createComicPopupTexture("JACKPOT +300!", "#fef9c3", "#facc15", "#be123c"),
+    duelWin: createComicPopupTexture("ĞALABA! +150", "#86efac", "#10b981", "#064e3b"),
+    perfect: createComicPopupTexture("PERFECT 3×!", "#fef9c3", "#facc15", "#9a3412"),
+    parry: createComicPopupTexture("QAYTARILDI! 2×", "#e0f2fe", "#06b6d4", "#1e3a8a"),
+    timeBonus: createComicPopupTexture("+5 SONIYA!", "#fef08a", "#eab308", "#713f12"),
+    candyRain: createComicPopupTexture("ŞIRINLIK YOMĞIRI!", "#fbcfe8", "#ec4899", "#831843"),
+    giant: createComicPopupTexture("GIGANT ÇANA!", "#fde68a", "#f97316", "#7c2d12"),
+    slowMo: createComicPopupTexture("SEKIN VAQT!", "#ddd6fe", "#8b5cf6", "#3b0764"),
+    jackpot100: createComicPopupTexture("SANDIQ +100!", "#fef9c3", "#f59e0b", "#78350f"),
+    trainHit: createComicPopupTexture("POYEZD +120!", "#fef08a", "#dc2626", "#7f1d1d"),
+    trainMega: createComicPopupTexture("EKSPRESS +250!", "#fef9c3", "#facc15", "#991b1b"),
   };
 
   // Storybook Pastel Twilight Sky Dome
@@ -1952,62 +3129,81 @@ export function mountWinterCourierScene(
   );
   scene.add(skyDome);
 
-  // Soft Rolling Cartoon Snow Valley Terrain
-  const groundGeo = new THREE.PlaneGeometry(68, 174, 28, 28);
+  // Silky-Smooth Rolling Disney Storybook Snow Valley Terrain (high-subdivision velvety snow!)
+  const groundHeightAt = (worldX: number, worldZ: number): number => {
+    const edgeFactor = Math.max(0, Math.abs(worldX) - 10.6);
+    if (edgeFactor <= 0) {
+      return Math.sin(worldX * 0.22 + (worldZ + 68) * 0.035) * 0.08;
+    }
+    return (
+      Math.pow(edgeFactor, 1.12) * 0.21 +
+      Math.sin(worldX * 0.22 + (worldZ + 68) * 0.035) * 0.35 +
+      Math.cos(worldX * 0.14 - (worldZ + 68) * 0.05) * 0.2
+    );
+  };
+
+  const groundGeo = new THREE.PlaneGeometry(78, 178, 56, 56);
   groundGeo.rotateX(-Math.PI / 2);
   const posAttr = groundGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
     const gx = posAttr.getX(i);
     const gz = posAttr.getZ(i);
-    const edgeFactor = Math.max(0, Math.abs(gx) - 11.2);
-    const hill =
-      edgeFactor * 0.3 +
-      Math.sin(gx * 0.3 + gz * 0.04) * (edgeFactor > 0 ? 0.8 : 0.14);
-    posAttr.setY(i, hill);
+    posAttr.setY(i, groundHeightAt(gx, gz - 68));
   }
   groundGeo.computeVertexNormals();
-  const groundMat = new THREE.MeshToonMaterial({
+  const groundMat = new THREE.MeshStandardMaterial({
     map: snowGroundTex,
-    gradientMap: toonGrad,
+    roughness: 0.86,
+    metalness: 0.02,
+    emissive: 0x3b6cb7,
+    emissiveIntensity: 0.12,
   });
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.position.set(0, 0, -68);
   groundMesh.receiveShadow = !isSoftwareGl;
   scene.add(groundMesh);
 
-  // Stylized Storybook Snow-Capped Mountains along the horizon
-  const mtnBaseMat = new THREE.MeshToonMaterial({
-    color: 0x4360a8,
-    gradientMap: toonGrad,
+  // Smooth Sculpted Disney/Frozen Alpine Mountains along the horizon (zero sharp pyramids!)
+  const mtnBaseMat = new THREE.MeshStandardMaterial({
+    color: 0x4f6cb8,
+    roughness: 0.88,
+    metalness: 0.02,
+    emissive: 0x2e4587,
+    emissiveIntensity: 0.22,
   });
-  const mtnCapMat = new THREE.MeshToonMaterial({
+  const mtnCapMat = new THREE.MeshStandardMaterial({
     color: 0xf8fcff,
-    gradientMap: toonGrad,
+    roughness: 0.78,
+    metalness: 0.02,
+    emissive: 0x93c5fd,
+    emissiveIntensity: 0.18,
   });
   const mtnSpecs: Array<[number, number, number, number]> = [
-    [-58, -134, 22, 34],
-    [-34, -140, 26, 42],
-    [-12, -144, 18, 28],
-    [14, -143, 21, 31],
-    [38, -138, 28, 44],
-    [62, -132, 23, 35],
+    [-60, -134, 26, 35],
+    [-34, -140, 30, 44],
+    [-11, -145, 22, 30],
+    [15, -144, 24, 33],
+    [39, -138, 31, 46],
+    [64, -132, 26, 36],
   ];
-  for (const [mx, mz, mr, mh] of mtnSpecs) {
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 6), mtnBaseMat);
-    peak.position.set(mx, mh * 0.44, mz);
-    peak.rotation.y = mx * 0.12;
+  mtnSpecs.forEach(([mx, mz, mr, mh], mIdx) => {
+    const peakGeo = createDisneyMountainGeometry(mr, mh, mIdx * 1.7 + 0.4, false);
+    const peak = new THREE.Mesh(peakGeo, mtnBaseMat);
+    peak.position.set(mx, -0.8, mz);
     scene.add(peak);
 
-    const snowCap = new THREE.Mesh(
-      new THREE.ConeGeometry(mr * 0.42, mh * 0.42, 6),
-      mtnCapMat,
+    const snowCapGeo = createDisneyMountainGeometry(
+      mr * 0.5,
+      mh * 0.44,
+      mIdx * 1.7 + 0.4,
+      true,
     );
-    snowCap.position.set(mx, mh * 0.74, mz);
-    snowCap.rotation.y = mx * 0.12;
+    const snowCap = new THREE.Mesh(snowCapGeo, mtnCapMat);
+    snowCap.position.set(mx, mh * 0.56, mz);
     scene.add(snowCap);
-  }
+  });
 
-  // Night Sky Starfield + Glowing Moon with Soft Corona Halo + Aurora Ribbons
+  // Night Sky Starfield + Glowing Moon with Soft Corona Halo + Silky Aurora Ribbons
   const starCount = isSoftwareGl ? 180 : 420;
   const starPos = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
@@ -2029,14 +3225,14 @@ export function mountWinterCourierScene(
   scene.add(stars);
 
   const moonMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(4.4, 24, 18),
+    new THREE.SphereGeometry(4.4, 32, 24),
     new THREE.MeshBasicMaterial({ color: 0xfef9c3, fog: false }),
   );
   moonMesh.position.set(-24, 30, -125);
   scene.add(moonMesh);
 
   const moonHalo = new THREE.Mesh(
-    new THREE.PlaneGeometry(28, 28),
+    new THREE.PlaneGeometry(30, 30),
     new THREE.MeshBasicMaterial({
       map: moonHaloTex,
       transparent: true,
@@ -2050,7 +3246,7 @@ export function mountWinterCourierScene(
   const auroraMat1 = new THREE.MeshBasicMaterial({
     color: 0x34d399,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.19,
     side: THREE.DoubleSide,
     depthWrite: false,
     fog: false,
@@ -2058,13 +3254,13 @@ export function mountWinterCourierScene(
   const auroraMat2 = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
-    opacity: 0.15,
+    opacity: 0.16,
     side: THREE.DoubleSide,
     depthWrite: false,
     fog: false,
   });
   const auroraArc1 = new THREE.Mesh(
-    new THREE.TorusGeometry(32, 2.0, 6, 40, Math.PI * 0.65),
+    new THREE.TorusGeometry(32, 2.0, 16, 64, Math.PI * 0.65),
     auroraMat1,
   );
   auroraArc1.position.set(4, 19, -110);
@@ -2072,20 +3268,21 @@ export function mountWinterCourierScene(
   scene.add(auroraArc1);
 
   const auroraArc2 = new THREE.Mesh(
-    new THREE.TorusGeometry(28, 1.6, 6, 40, Math.PI * 0.6),
+    new THREE.TorusGeometry(28, 1.6, 16, 64, Math.PI * 0.6),
     auroraMat2,
   );
   auroraArc2.position.set(-6, 23, -116);
   auroraArc2.rotation.set(0.18, -0.25, 0.65);
   scene.add(auroraArc2);
 
-  // Fluffy 3D Cartoon Pastel Sky Clouds drifting peacefully in the twilight sky
+  // Fluffy Velvety Disney Twilight Sky Clouds drifting peacefully across the pastel sky
   const skyCloudGroup = new THREE.Group();
-  const skyCloudMat = new THREE.MeshToonMaterial({
-    color: 0xf1f5ff,
-    emissive: 0xc7d2fe,
-    emissiveIntensity: 0.25,
-    gradientMap: toonGrad,
+  const skyCloudMat = new THREE.MeshStandardMaterial({
+    color: 0xfff5fb,
+    emissive: 0xd8b4fe,
+    emissiveIntensity: 0.28,
+    roughness: 0.92,
+    metalness: 0.0,
     fog: false,
   });
   const skyClouds: Array<{ mesh: THREE.Group; baseX: number; speed: number; phase: number }> = [];
@@ -2097,75 +3294,166 @@ export function mountWinterCourierScene(
     [-28, 17, -76, 0.95],
     [28, 18, -74, 1.05],
   ];
-  const cloudPuffGeo = new THREE.SphereGeometry(2.1, 12, 10);
+  const cloudPuffGeo = new THREE.SphereGeometry(2.1, 24, 18);
   for (let i = 0; i < cloudSpecs.length; i++) {
     const [cx, cy, cz, sc] = cloudSpecs[i];
     const cg = new THREE.Group();
     const p1 = new THREE.Mesh(cloudPuffGeo, skyCloudMat);
     const p2 = new THREE.Mesh(cloudPuffGeo, skyCloudMat);
-    p2.position.set(-1.9, -0.35, 0.1);
-    p2.scale.setScalar(0.75);
+    p2.position.set(-1.95, -0.35, 0.12);
+    p2.scale.setScalar(0.78);
     const p3 = new THREE.Mesh(cloudPuffGeo, skyCloudMat);
-    p3.position.set(1.9, -0.3, 0.1);
-    p3.scale.setScalar(0.78);
+    p3.position.set(1.95, -0.3, 0.12);
+    p3.scale.setScalar(0.8);
     const p4 = new THREE.Mesh(cloudPuffGeo, skyCloudMat);
-    p4.position.set(0.3, 0.9, -0.1);
-    p4.scale.setScalar(0.72);
-    cg.add(p1, p2, p3, p4);
+    p4.position.set(0.32, 0.88, -0.08);
+    p4.scale.setScalar(0.74);
+    const p5 = new THREE.Mesh(cloudPuffGeo, skyCloudMat);
+    p5.position.set(-0.95, 0.65, 0.15);
+    p5.scale.setScalar(0.62);
+    cg.add(p1, p2, p3, p4, p5);
     cg.position.set(cx, cy, cz);
-    cg.scale.set(sc * 1.15, sc * 0.72, sc * 0.75);
+    cg.scale.set(sc * 1.18, sc * 0.72, sc * 0.78);
     skyCloudGroup.add(cg);
     skyClouds.push({ mesh: cg, baseX: cx, speed: 0.38 + (i % 3) * 0.16, phase: i * 1.3 });
   }
   scene.add(skyCloudGroup);
 
-  // Instanced Chunky 3-Tier Cartoon Snowy Pine Trees bordering the corridor
-  const treeCount = isSoftwareGl ? 36 : 64;
-  const trunkInst = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.22, 0.28, 1.35, 8),
-    new THREE.MeshToonMaterial({ color: 0x92400e, gradientMap: toonGrad }),
+  // Instanced Lush Disney/Pixar Curved Bell-Bough Pine Trees with Marshmallow Snow Collars & Fairy Baubles
+  const treeCount = isSoftwareGl ? 38 : 68;
+  const disneyTrunkGeo = createDisneyTrunkGeometry();
+  const disneyPineBotGeo = createDisneyPineTierGeometry(1.62, 0.42, 2.25, 28);
+  const disneyPineMidGeo = createDisneyPineTierGeometry(1.28, 0.34, 1.95, 28);
+  const disneyPineTopGeo = createDisneyPineTierGeometry(0.92, 0.14, 1.55, 28);
+  const disneySnowBotGeo = createDisneySnowCollarGeometry(1.52, 0.92, 28);
+  const disneySnowMidGeo = createDisneySnowCollarGeometry(1.18, 0.82, 28);
+  const disneySnowCapGeo = createDisneySnowCollarGeometry(0.84, 0.96, 28);
+
+  const disneyTrunkMat = new THREE.MeshStandardMaterial({
+    color: 0x7c4324,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const disneyPineMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, // Tinted per-instance across lush Disney evergreen hues via setColorAt!
+    roughness: 0.74,
+    metalness: 0.03,
+    emissive: 0x0b3a2c,
+    emissiveIntensity: 0.16,
+  });
+  const disneySnowMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fcff,
+    roughness: 0.78,
+    metalness: 0.02,
+    emissive: 0x93c5fd,
+    emissiveIntensity: 0.16,
+  });
+  const disneyBaubleMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 1.65,
+    roughness: 0.18,
+    metalness: 0.65,
+  });
+
+  const trunkInst = new THREE.InstancedMesh(disneyTrunkGeo, disneyTrunkMat, treeCount);
+  const pineBotInst = new THREE.InstancedMesh(disneyPineBotGeo, disneyPineMat, treeCount);
+  const pineMidInst = new THREE.InstancedMesh(disneyPineMidGeo, disneyPineMat, treeCount);
+  const pineTopInst = new THREE.InstancedMesh(disneyPineTopGeo, disneyPineMat, treeCount);
+  const pineSnowBotInst = new THREE.InstancedMesh(disneySnowBotGeo, disneySnowMat, treeCount);
+  const pineSnowMidInst = new THREE.InstancedMesh(disneySnowMidGeo, disneySnowMat, treeCount);
+  const pineSnowCapInst = new THREE.InstancedMesh(disneySnowCapGeo, disneySnowMat, treeCount);
+  const pineBaubleInst = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.16, 12, 10),
+    disneyBaubleMat,
     treeCount,
   );
-  const pineBotInst = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1.5, 2.35, 9),
-    new THREE.MeshToonMaterial({ color: 0x16a34a, gradientMap: toonGrad }),
-    treeCount,
-  );
-  const pineMidInst = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1.18, 2.05, 9),
-    new THREE.MeshToonMaterial({ color: 0x22c55e, gradientMap: toonGrad }),
-    treeCount,
-  );
-  const pineTopInst = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.86, 1.55, 9),
-    new THREE.MeshToonMaterial({ color: 0xf8fcff, gradientMap: toonGrad }),
-    treeCount,
-  );
-  const treeCoords: Array<{ x: number; z: number; scale: number }> = [];
+
+  // Rich storybook Disney evergreen color variations (emerald, frosted spruce, mint-pine, deep fir)
+  const pinePaletteBot = [0x15803d, 0x166534, 0x0f766e, 0x1b7a4a];
+  const pinePaletteMid = [0x1ea355, 0x16a34a, 0x149178, 0x229954];
+  const pinePaletteTop = [0x2bc46c, 0x22c55e, 0x20b28e, 0x34d399];
+  const _pineTint = new THREE.Color();
+
+  const treeCoords: Array<{ x: number; z: number; scale: number; lean: number }> = [];
   for (let i = 0; i < treeCount; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const x = side * (12.8 + (i % 5) * 2.6 + Math.random() * 1.8);
+    const x = side * (12.4 + (i % 5) * 2.55 + Math.random() * 1.9);
     const z = -125 + (i / treeCount) * 140;
-    const scale = 0.88 + (i % 4) * 0.22;
-    treeCoords.push({ x, z, scale });
+    const scale = 0.86 + (i % 4) * 0.22 + Math.random() * 0.1;
+    const lean = ((i % 3) - 1) * 0.04;
+    treeCoords.push({ x, z, scale, lean });
+
+    _pineTint.setHex(pinePaletteBot[i % pinePaletteBot.length]);
+    pineBotInst.setColorAt(i, _pineTint);
+    _pineTint.setHex(pinePaletteMid[i % pinePaletteMid.length]);
+    pineMidInst.setColorAt(i, _pineTint);
+    _pineTint.setHex(pinePaletteTop[i % pinePaletteTop.length]);
+    pineTopInst.setColorAt(i, _pineTint);
   }
-  scene.add(trunkInst, pineBotInst, pineMidInst, pineTopInst);
+  if (pineBotInst.instanceColor) pineBotInst.instanceColor.needsUpdate = true;
+  if (pineMidInst.instanceColor) pineMidInst.instanceColor.needsUpdate = true;
+  if (pineTopInst.instanceColor) pineTopInst.instanceColor.needsUpdate = true;
+
+  for (const inst of [
+    trunkInst,
+    pineBotInst,
+    pineMidInst,
+    pineTopInst,
+    pineSnowBotInst,
+    pineSnowMidInst,
+    pineSnowCapInst,
+    pineBaubleInst,
+  ]) {
+    inst.frustumCulled = false;
+  }
+  scene.add(
+    trunkInst,
+    pineBotInst,
+    pineMidInst,
+    pineTopInst,
+    pineSnowBotInst,
+    pineSnowMidInst,
+    pineSnowCapInst,
+    pineBaubleInst,
+  );
+
+  // Instanced Soft Marshmallow Snowbank Mounds hugging the forest edges (smooth storybook grounding!)
+  const moundCount = isSoftwareGl ? 24 : 40;
+  const snowMoundGeo = new THREE.SphereGeometry(1.85, 22, 16);
+  const snowMoundInst = new THREE.InstancedMesh(snowMoundGeo, disneySnowMat, moundCount);
+  snowMoundInst.frustumCulled = false;
+  const moundCoords: Array<{ x: number; z: number; sx: number; sy: number; sz: number }> = [];
+  for (let i = 0; i < moundCount; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    moundCoords.push({
+      x: side * (11.8 + (i % 4) * 2.4 + Math.random() * 1.4),
+      z: -124 + (i / moundCount) * 140,
+      sx: 1.0 + (i % 3) * 0.35,
+      sy: 0.34 + (i % 4) * 0.08,
+      sz: 1.15 + (i % 3) * 0.4,
+    });
+  }
+  scene.add(snowMoundInst);
 
   // Instanced Striped Candy-Cane Holiday Streetlights framing the flight valley
   const lanternCount = 14;
   const lanternPostInst = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.11, 0.13, 2.8, 10),
-    new THREE.MeshToonMaterial({
+    new THREE.CylinderGeometry(0.11, 0.13, 2.8, 16),
+    new THREE.MeshStandardMaterial({
       map: candyStripeTex,
-      gradientMap: toonGrad,
+      roughness: 0.35,
+      metalness: 0.05,
     }),
     lanternCount,
   );
   const lanternBulbInst = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.34, 12, 10),
+    new THREE.SphereGeometry(0.34, 18, 14),
     new THREE.MeshBasicMaterial({ color: 0xfef08a }),
     lanternCount,
   );
+  lanternPostInst.frustumCulled = false;
+  lanternBulbInst.frustumCulled = false;
   const lanternCoords: Array<{ x: number; z: number }> = [];
   for (let i = 0; i < lanternCount; i++) {
     const side = i % 2 === 0 ? -1 : 1;
@@ -2176,34 +3464,49 @@ export function mountWinterCourierScene(
   }
   scene.add(lanternPostInst, lanternBulbInst);
 
-  // Instanced Cheerful Bouncing 3D Cartoon Snowmen cheering along the snowy banks!
+  // Instanced Cheerful Bouncing Smooth Disney 3D Snowmen cheering along the snowy banks!
   const snowmanCount = 10;
-  const snowmanWhiteMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonGrad });
+  const snowmanWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.78,
+    metalness: 0.02,
+    emissive: 0xbfdbfe,
+    emissiveIntensity: 0.14,
+  });
   const snowmanBodyInst = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.62, 12, 10),
+    new THREE.SphereGeometry(0.62, 22, 18),
     snowmanWhiteMat,
     snowmanCount,
   );
   const snowmanHeadInst = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.42, 12, 10),
+    new THREE.SphereGeometry(0.42, 22, 18),
     snowmanWhiteMat,
     snowmanCount,
   );
   const snowmanScarfInst = new THREE.InstancedMesh(
-    new THREE.TorusGeometry(0.36, 0.1, 8, 14),
-    new THREE.MeshToonMaterial({ color: 0xf43f5e, gradientMap: toonGrad }),
+    new THREE.TorusGeometry(0.36, 0.1, 12, 22),
+    new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.62 }),
     snowmanCount,
   );
   const snowmanNoseInst = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.09, 0.36, 7),
-    new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: toonGrad }),
+    new THREE.ConeGeometry(0.085, 0.36, 16),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 }),
     snowmanCount,
   );
   const snowmanHatInst = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.24, 0.28, 0.42, 10),
-    new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: toonGrad }),
+    new THREE.CylinderGeometry(0.24, 0.28, 0.42, 18),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 }),
     snowmanCount,
   );
+  for (const inst of [
+    snowmanBodyInst,
+    snowmanHeadInst,
+    snowmanScarfInst,
+    snowmanNoseInst,
+    snowmanHatInst,
+  ]) {
+    inst.frustumCulled = false;
+  }
   const snowmanCoords: Array<{ x: number; z: number; phase: number }> = [];
   for (let i = 0; i < snowmanCount; i++) {
     const side = i % 2 === 0 ? -1 : 1;
@@ -2475,10 +3778,25 @@ export function mountWinterCourierScene(
   const powerUpPool: PooledPowerUp[] = [
     createPowerUpPoolItem("magnet", toonGrad, outlineMat),
     createPowerUpPoolItem("shield", toonGrad, outlineMat),
+    createPowerUpPoolItem("time", toonGrad, outlineMat),
+    createPowerUpPoolItem("candyRain", toonGrad, outlineMat),
+    createPowerUpPoolItem("mystery", toonGrad, outlineMat),
     createPowerUpPoolItem("magnet", toonGrad, outlineMat),
     createPowerUpPoolItem("shield", toonGrad, outlineMat),
+    createPowerUpPoolItem("time", toonGrad, outlineMat),
+    createPowerUpPoolItem("candyRain", toonGrad, outlineMat),
+    createPowerUpPoolItem("mystery", toonGrad, outlineMat),
   ];
   powerUpPool.forEach((p) => scene.add(p.group));
+
+  const birdPool: PooledWinterBird[] = Array.from({ length: 3 }, () => {
+    const item = createWinterBirdPoolItem(toonGrad, outlineMat);
+    scene.add(item.group);
+    return item;
+  });
+
+  const holidayTrain = createHolidayTrainGroup(giftTextures, toonGrad, outlineMat);
+  scene.add(holidayTrain.group);
 
   const giftPool: ActiveGift[] = Array.from({ length: 8 }, (_, idx) => {
     const g = new THREE.Group();
@@ -2513,11 +3831,13 @@ export function mountWinterCourierScene(
       vy: 0,
       vz: 0,
       targetCottageIdx: -1,
+      targetTrainWagonIdx: -1,
+      wasBullseyeAim: false,
     };
   });
 
   // Pooled 3D Floating Comic Score Popups (zero per-frame allocations)
-  const popupPool: FloatingPopup[] = Array.from({ length: 12 }, () => {
+  const popupPool: FloatingPopup[] = Array.from({ length: 14 }, () => {
     const mat = new THREE.SpriteMaterial({
       map: popupTextures.candy,
       transparent: true,
@@ -2541,6 +3861,41 @@ export function mountWinterCourierScene(
     };
   });
 
+  // 3D Disney Frost Dragon Boss ("Muz Ajdahosi") + Homing Snowball Shots + Telegraphed Ice Orbs
+  const BOSS_MAX_HP = 6;
+  const BOSS_APPEAR_SEC = 17;
+  const frostDragon = createFrostDragonBossGroup(outlineMat);
+  scene.add(frostDragon.group);
+
+  const bossIceOrbPool: BossIceOrb[] = Array.from({ length: 4 }, () => {
+    const orb = createBossIceOrbItem(outlineMat);
+    scene.add(orb.group);
+    return orb;
+  });
+
+  const bossShotGeo = new THREE.SphereGeometry(0.46, 12, 10);
+  const bossShotMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 1.55,
+    roughness: 0.14,
+  });
+  const bossShotPool: ActiveBossShot[] = Array.from({ length: 6 }, () => {
+    const mesh = new THREE.Mesh(bossShotGeo, bossShotMat);
+    addCartoonOutline(mesh, outlineMat, 1.12);
+    mesh.visible = false;
+    scene.add(mesh);
+    return {
+      mesh,
+      active: false,
+      x: 0,
+      y: 0,
+      z: 0,
+      life: 0,
+      targetOrbIdx: -1,
+    };
+  });
+
   // Pre-allocated scratch helpers (zero per-frame allocations)
   const _dummy = new THREE.Object3D();
   const _cGold = new THREE.Color(0xfacc15);
@@ -2548,8 +3903,15 @@ export function mountWinterCourierScene(
   const _cEmerald = new THREE.Color(0x34d399);
   const _cRose = new THREE.Color(0xfb7185);
   const _cMagenta = new THREE.Color(0xf472b6);
+  const _cViolet = new THREE.Color(0xa855f7);
   const _cWhite = new THREE.Color(0xfef9c3);
   const _cSkinTrail = new THREE.Color(0xfacc15);
+  const _cFogStage1 = new THREE.Color(0x4c6cb8);
+  const _cFogStage2 = new THREE.Color(0x5b4ea8);
+  const _cFogStage3 = new THREE.Color(0x2b4c8c);
+  const _cBgStage1 = new THREE.Color(0x28438f);
+  const _cBgStage2 = new THREE.Color(0x342975);
+  const _cBgStage3 = new THREE.Color(0x1b3366);
   let skinLightHex = 0xffdf9e;
   const _camTarget = new THREE.Vector3();
   const _camLook = new THREE.Vector3();
@@ -2558,10 +3920,15 @@ export function mountWinterCourierScene(
   // Simulation State
   let phase: CourierGamePhase = "ready";
   let timeLeft = RUN_DURATION_SEC;
+  let runElapsed = 0;
+  let stage: 1 | 2 | 3 = 1;
+  let stageName = "1-bosqiç · Sokin Qiş";
+  let stageMultiplier = 1;
   let score = 0;
   let coinsCollected = 0;
   let deliveries = 0;
   let vipDeliveries = 0;
+  let perfectDeliveries = 0;
   let combo = 1;
   let maxCombo = 1;
   let comboTimer = 0;
@@ -2569,6 +3936,15 @@ export function mountWinterCourierScene(
   let invulnTimer = 0;
   let boostTimer = 0;
   let magnetTimer = 0;
+  let candyRainTimer = 0;
+  let candyRainAccum = 0;
+  let giantTimer = 0;
+  let slowMoTimer = 0;
+  let vacuumWaveTimer = 0;
+  let hitStopTimer = 0;
+  let windDir: -1 | 0 | 1 = 0;
+  let windTimer = 0;
+  let windCooldown = 13.5;
   let turboCharge = 0;
   let turboTimer = 0;
   let shakeTimer = 0;
@@ -2577,6 +3953,21 @@ export function mountWinterCourierScene(
   let lastEventLabel: string | null = null;
   let lastEventTimer = 0;
   let lastCountdownTick = 6;
+  let bossActive = false;
+  let bossSpawned = false;
+  let bossDefeated = false;
+  let bossPhase2 = false;
+  let bossHp = BOSS_MAX_HP;
+  let bossX = 0;
+  let bossY = 7.4;
+  let bossZ = -58;
+  let bossHitFlash = 0;
+  let bossBounce = 0;
+  let bossAttackTimer = 2.6;
+  let bossMouthFlash = 0;
+  let trainDeliveredCount = 0;
+  let jackpotFireworkTimer = 0;
+  let jackpotFireworkAccum = 0;
 
   // Silky-smooth spring-damped sleigh flight kinematics + elastic squash-and-stretch
   let sleighX = 0;
@@ -2589,6 +3980,7 @@ export function mountWinterCourierScene(
   let sleighPitch = 0;
   let sleighSquash = 0;
   let sleighSquashVel = 0;
+  let currentGiantScale = 1;
   let targetPointerX: number | null = null;
   let targetPointerY: number | null = null;
   const keys = { left: false, right: false, up: false, down: false };
@@ -2597,7 +3989,8 @@ export function mountWinterCourierScene(
   let coinWaveTimer = 0.3;
   let ringSpawnTimer = 4.2;
   let hazardSpawnTimer = 3.2;
-  let powerUpSpawnTimer = 6.5;
+  let birdSpawnTimer = 8.5;
+  let powerUpSpawnTimer = 5.4;
   let trailEmitAccum = 0;
   let trailCursor = 0;
   let shootingStarTimer = 3.5;
@@ -2745,9 +4138,26 @@ export function mountWinterCourierScene(
       p.active = false;
       p.group.visible = false;
     }
+    for (const b of birdPool) {
+      b.active = false;
+      b.group.visible = false;
+    }
+    holidayTrain.active = false;
+    holidayTrain.spawned = false;
+    holidayTrain.group.visible = false;
+    for (const w of holidayTrain.wagons) {
+      w.delivered = false;
+      w.bounceTimer = 0;
+      w.padMat.color.setHex(0xfacc15);
+      w.padMat.emissive.setHex(0xf59e0b);
+      w.giftMesh.visible = false;
+      w.giftMesh.scale.setScalar(1);
+    }
     for (const g of giftPool) {
       g.active = false;
       g.targetCottageIdx = -1;
+      g.targetTrainWagonIdx = -1;
+      g.wasBullseyeAim = false;
       g.group.visible = false;
     }
     for (const b of burstPool) {
@@ -2760,6 +4170,23 @@ export function mountWinterCourierScene(
       pop.active = false;
       pop.sprite.visible = false;
     }
+    for (const shot of bossShotPool) {
+      shot.active = false;
+      shot.targetOrbIdx = -1;
+      shot.mesh.visible = false;
+    }
+    for (const orb of bossIceOrbPool) {
+      orb.active = false;
+      orb.reflected = false;
+      orb.group.visible = false;
+    }
+    frostDragon.group.visible = false;
+    frostDragon.group.scale.setScalar(1);
+    frostDragon.bodyMat.color.setHex(0x0ea5e9);
+    frostDragon.bodyMat.emissive.setHex(0x1e3a8a);
+    frostDragon.wingMat.color.setHex(0x7dd3fc);
+    frostDragon.wingMat.emissive.setHex(0x0284c7);
+    frostDragon.eyeMat.color.setHex(0xfef08a);
   }
 
   function applyCottageVisuals(cot: PooledCottage, isVip: boolean): void {
@@ -2812,9 +4239,19 @@ export function mountWinterCourierScene(
   }
 
   function getForwardSpeed(): number {
-    if (turboTimer > 0) return BASE_FORWARD_SPEED + TURBO_EXTRA_SPEED;
-    if (boostTimer > 0) return BASE_FORWARD_SPEED + BOOST_EXTRA_SPEED;
-    return BASE_FORWARD_SPEED;
+    const stageBonus = stage === 3 ? 5.8 : stage === 2 ? 3.0 : 0;
+    const base = BASE_FORWARD_SPEED + stageBonus;
+    if (turboTimer > 0) return base + TURBO_EXTRA_SPEED;
+    if (boostTimer > 0) return base + BOOST_EXTRA_SPEED;
+    return base;
+  }
+
+  function hasIncomingBossOrb(): boolean {
+    for (let i = 0; i < bossIceOrbPool.length; i++) {
+      const orb = bossIceOrbPool[i];
+      if (orb.active && !orb.reflected) return true;
+    }
+    return false;
   }
 
   function emitHud(force = false): void {
@@ -2822,7 +4259,7 @@ export function mountWinterCourierScene(
     lastHudEmit = elapsedTime;
     const forwardSpeed = getForwardSpeed();
 
-    // Determine reticle lock state against active undelivered cottages
+    // Determine reticle lock state against active undelivered cottages or Polar Express wagons
     const tFall = Math.max(0.12, (sleighY - ROOF_TARGET_HEIGHT) / GIFT_FALL_SPEED);
     const reticleZ = -(forwardSpeed * GIFT_DRIFT_RATIO) * tFall;
     let reticleLocked = false;
@@ -2834,6 +4271,17 @@ export function mountWinterCourierScene(
         break;
       }
     }
+    if (!reticleLocked && holidayTrain.active) {
+      for (let w = 0; w < holidayTrain.wagons.length; w++) {
+        const wag = holidayTrain.wagons[w];
+        if (wag.delivered) continue;
+        const wz = holidayTrain.z + wag.offsetZ;
+        if (Math.hypot(sleighX - holidayTrain.x, reticleZ - wz) <= 3.6) {
+          reticleLocked = true;
+          break;
+        }
+      }
+    }
 
     callbacks.onHudUpdate({
       phase,
@@ -2842,6 +4290,7 @@ export function mountWinterCourierScene(
       coinsCollected,
       deliveries,
       vipDeliveries,
+      perfectDeliveries,
       combo,
       maxCombo,
       comboTimer,
@@ -2850,6 +4299,9 @@ export function mountWinterCourierScene(
       maxShields: MAX_SHIELDS,
       boostTimer,
       magnetTimer,
+      candyRainTimer,
+      giantTimer,
+      slowMoTimer,
       turboCharge: Math.round(turboCharge),
       turboTimer,
       speedKmh: Math.round(forwardSpeed * 3.8),
@@ -2857,16 +4309,33 @@ export function mountWinterCourierScene(
       reticleLocked,
       isCountdownUrgent: phase === "playing" && timeLeft > 0 && timeLeft <= 5.5,
       lastEventLabel: lastEventTimer > 0 ? lastEventLabel : null,
+      stage,
+      stageName,
+      stageMultiplier,
+      windDir,
+      trainActive: holidayTrain.active,
+      trainDeliveredCount,
+      bossActive,
+      bossHp,
+      bossMaxHp: BOSS_MAX_HP,
+      bossDefeated,
+      bossPhase2,
+      bossIncomingAttack: hasIncomingBossOrb(),
     });
   }
 
   function startRun(): void {
     phase = "playing";
     timeLeft = RUN_DURATION_SEC;
+    runElapsed = 0;
+    stage = 1;
+    stageName = "1-bosqiç · Sokin Qiş";
+    stageMultiplier = 1;
     score = 0;
     coinsCollected = 0;
     deliveries = 0;
     vipDeliveries = 0;
+    perfectDeliveries = 0;
     combo = 1;
     maxCombo = 1;
     comboTimer = 0;
@@ -2874,6 +4343,15 @@ export function mountWinterCourierScene(
     invulnTimer = 0;
     boostTimer = 0;
     magnetTimer = 0;
+    candyRainTimer = 0;
+    candyRainAccum = 0;
+    giantTimer = 0;
+    slowMoTimer = 0;
+    vacuumWaveTimer = 0;
+    hitStopTimer = 0;
+    windDir = 0;
+    windTimer = 0;
+    windCooldown = 13.5;
     turboCharge = 0;
     turboTimer = 0;
     shakeTimer = 0;
@@ -2881,6 +4359,21 @@ export function mountWinterCourierScene(
     lastEventLabel = null;
     lastEventTimer = 0;
     lastCountdownTick = 6;
+    bossActive = false;
+    bossSpawned = false;
+    bossDefeated = false;
+    bossPhase2 = false;
+    bossHp = BOSS_MAX_HP;
+    bossX = 0;
+    bossY = 7.6;
+    bossZ = -58;
+    bossHitFlash = 0;
+    bossBounce = 0;
+    bossAttackTimer = 2.4;
+    bossMouthFlash = 0;
+    trainDeliveredCount = 0;
+    jackpotFireworkTimer = 0;
+    jackpotFireworkAccum = 0;
 
     sleighX = 0;
     sleighY = 5.0;
@@ -2892,6 +4385,7 @@ export function mountWinterCourierScene(
     sleighPitch = 0;
     sleighSquash = 0;
     sleighSquashVel = 0;
+    currentGiantScale = 1;
     targetPointerX = null;
     targetPointerY = null;
 
@@ -2899,7 +4393,15 @@ export function mountWinterCourierScene(
     coinWaveTimer = 0.7;
     ringSpawnTimer = 3.5;
     hazardSpawnTimer = 2.6;
-    powerUpSpawnTimer = 6.2;
+    birdSpawnTimer = 8.5;
+    powerUpSpawnTimer = 5.2;
+
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.copy(_cFogStage1);
+    }
+    if (scene.background instanceof THREE.Color) {
+      scene.background.copy(_cBgStage1);
+    }
 
     resetAllPools();
     seedInitialTrackObjects();
@@ -2913,6 +4415,11 @@ export function mountWinterCourierScene(
     timeLeft = 0;
     turboTimer = 0;
     magnetTimer = 0;
+    candyRainTimer = 0;
+    giantTimer = 0;
+    slowMoTimer = 0;
+    windDir = 0;
+    windTimer = 0;
     callbacks.onSoundEvent("finish");
     emitHud(true);
     callbacks.onRunEnded({
@@ -2921,7 +4428,21 @@ export function mountWinterCourierScene(
       deliveries,
       vipDeliveries,
       maxCombo,
+      bossDefeated,
     });
+  }
+
+  function triggerChallengeWinBonus(): void {
+    if (phase !== "playing") return;
+    coinsCollected += 150;
+    score += 500;
+    jackpotFireworkTimer = Math.max(jackpotFireworkTimer, 1.8);
+    triggerSleighBounce(1.3);
+    spawnPopup("duelWin", sleighX, sleighY + 1.85, -1.6, 3.35);
+    spawnVipFirework(sleighX, sleighY + 1.2, -5.5);
+    setBannerEvent("ÇELLENJ YENGILDI! +150 şirinlik mukofoti!");
+    callbacks.onSoundEvent("challengeWon");
+    emitHud(true);
   }
 
   function activateTurbo(): void {
@@ -2948,16 +4469,34 @@ export function mountWinterCourierScene(
         const tFall = Math.max(0.12, (sleighY - ROOF_TARGET_HEIGHT) / GIFT_FALL_SPEED);
         const reticleZ = -(forwardSpeed * GIFT_DRIFT_RATIO) * tFall;
 
-        // Smart cartoon rooftop homing: gently lock onto nearest undelivered cottage near reticle
+        // Smart cartoon rooftop homing: check Polar Express wagons & undelivered cottages
         let bestIdx = -1;
         let bestDist = 3.75;
-        for (let cIdx = 0; cIdx < cottagePool.length; cIdx++) {
-          const cot = cottagePool[cIdx];
-          if (!cot.active || cot.delivered) continue;
-          const d = Math.hypot(sleighX - cot.x, reticleZ - cot.z);
-          if (d < bestDist) {
-            bestDist = d;
-            bestIdx = cIdx;
+        let bestTrainWagon = -1;
+        let bestTrainDist = 3.85;
+
+        if (holidayTrain.active) {
+          for (let w = 0; w < holidayTrain.wagons.length; w++) {
+            const wag = holidayTrain.wagons[w];
+            if (wag.delivered) continue;
+            const wz = holidayTrain.z + wag.offsetZ;
+            const d = Math.hypot(sleighX - holidayTrain.x, reticleZ - wz);
+            if (d < bestTrainDist) {
+              bestTrainDist = d;
+              bestTrainWagon = w;
+            }
+          }
+        }
+
+        if (bestTrainWagon === -1) {
+          for (let cIdx = 0; cIdx < cottagePool.length; cIdx++) {
+            const cot = cottagePool[cIdx];
+            if (!cot.active || cot.delivered) continue;
+            const d = Math.hypot(sleighX - cot.x, reticleZ - cot.z);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = cIdx;
+            }
           }
         }
 
@@ -2969,10 +4508,43 @@ export function mountWinterCourierScene(
         g.vy = -GIFT_FALL_SPEED;
         g.vz = forwardSpeed * (1 - GIFT_DRIFT_RATIO);
         g.targetCottageIdx = bestIdx;
+        g.targetTrainWagonIdx = bestTrainWagon;
+        g.wasBullseyeAim = bestIdx >= 0 && bestDist <= 1.55;
         g.group.position.set(g.x, g.y, g.z);
         g.group.visible = true;
         dropCooldown = GIFT_DROP_COOLDOWN;
         triggerSleighBounce(0.65);
+
+        // When the 3D Frost Dragon Boss is active, launch a homing holiday snowball (auto-targets incoming Ice Orbs for Parry!)
+        if (bossActive && !bossDefeated) {
+          let parryOrbIdx = -1;
+          let nearestOrbZ = -18;
+          for (let oIdx = 0; oIdx < bossIceOrbPool.length; oIdx++) {
+            const orb = bossIceOrbPool[oIdx];
+            if (!orb.active || orb.reflected) continue;
+            if (orb.z > nearestOrbZ && orb.z < 1.2) {
+              nearestOrbZ = orb.z;
+              parryOrbIdx = oIdx;
+            }
+          }
+
+          for (let sIdx = 0; sIdx < bossShotPool.length; sIdx++) {
+            const shot = bossShotPool[sIdx];
+            if (!shot.active) {
+              shot.active = true;
+              shot.x = sleighX;
+              shot.y = sleighY + 0.55;
+              shot.z = -1.8;
+              shot.life = 0;
+              shot.targetOrbIdx = parryOrbIdx;
+              shot.mesh.position.set(shot.x, shot.y, shot.z);
+              shot.mesh.visible = true;
+              spawnBurst(shot.x, shot.y, shot.z, _cCyan, 7, 6);
+              break;
+            }
+          }
+        }
+
         callbacks.onSoundEvent("drop");
         return;
       }
@@ -3020,6 +4592,22 @@ export function mountWinterCourierScene(
     }
   }
 
+  function spawnRainCandy(): void {
+    for (let i = 0; i < coinPool.length; i++) {
+      const c = coinPool[i];
+      if (!c.active) {
+        c.active = true;
+        c.x = Math.max(-8.4, Math.min(8.4, sleighX + (Math.random() - 0.5) * 5.6));
+        c.y = Math.max(3.4, Math.min(7.4, sleighY + (Math.random() - 0.5) * 1.8));
+        c.z = -46 - Math.random() * 14;
+        c.value = 14;
+        c.group.position.set(c.x, c.y, c.z);
+        c.group.visible = true;
+        return;
+      }
+    }
+  }
+
   function spawnRing(): void {
     for (let i = 0; i < ringPool.length; i++) {
       const r = ringPool[i];
@@ -3041,7 +4629,8 @@ export function mountWinterCourierScene(
       const h = hazardPool[i];
       if (!h.active) {
         h.active = true;
-        h.x = (Math.random() - 0.5) * 15.5;
+        h.baseX = (Math.random() - 0.5) * 14.2;
+        h.x = h.baseX;
         h.y = 3.5 + Math.random() * 3.8;
         h.z = -118;
         h.group.position.set(h.x, h.y, h.z);
@@ -3051,13 +4640,139 @@ export function mountWinterCourierScene(
     }
   }
 
+  function spawnWinterBird(): void {
+    for (let i = 0; i < birdPool.length; i++) {
+      const b = birdPool[i];
+      if (!b.active) {
+        const fromLeft = Math.random() < 0.5;
+        b.active = true;
+        b.x = fromLeft ? -11.5 : 11.5;
+        b.y = 4.0 + Math.random() * 3.0;
+        b.z = -92 - Math.random() * 16;
+        b.vx = (fromLeft ? 1 : -1) * (4.6 + stage * 1.15);
+        b.group.position.set(b.x, b.y, b.z);
+        b.group.rotation.y = fromLeft ? Math.PI * 0.34 : -Math.PI * 0.34;
+        b.group.visible = true;
+        return;
+      }
+    }
+  }
+
+  function spawnHolidayTrain(): void {
+    if (holidayTrain.spawned) return;
+    holidayTrain.spawned = true;
+    holidayTrain.active = true;
+    holidayTrain.baseX = (Math.random() < 0.5 ? -1 : 1) * 2.6;
+    holidayTrain.x = holidayTrain.baseX;
+    holidayTrain.z = -118;
+    trainDeliveredCount = 0;
+    for (const w of holidayTrain.wagons) {
+      w.delivered = false;
+      w.bounceTimer = 0;
+      w.padMat.color.setHex(0xfacc15);
+      w.padMat.emissive.setHex(0xf59e0b);
+      w.giftMesh.visible = false;
+      w.giftMesh.scale.setScalar(1);
+    }
+    holidayTrain.group.position.set(holidayTrain.x, 0.15, holidayTrain.z);
+    holidayTrain.group.visible = true;
+    setBannerEvent("POLAR EXPRESS KELDI! Vagonlarga sovğa taşlang (+120 şirinlik)!");
+    callbacks.onSoundEvent("trainWhistle");
+    emitHud(true);
+  }
+
+  function spawnBossIceOrb(offsetX = 0): void {
+    for (let i = 0; i < bossIceOrbPool.length; i++) {
+      const orb = bossIceOrbPool[i];
+      if (!orb.active) {
+        orb.active = true;
+        orb.reflected = false;
+        orb.x = bossX + offsetX;
+        orb.y = bossY + 0.4;
+        orb.z = bossZ + 2.2;
+        const targetX = Math.max(-8.2, Math.min(8.2, sleighX + offsetX * 1.15));
+        const targetY = sleighY;
+        const travelTime = Math.max(0.95, Math.abs(orb.z) / (bossPhase2 ? 22.5 : 19.0));
+        orb.vx = (targetX - orb.x) / travelTime;
+        orb.vy = (targetY - orb.y) / travelTime;
+        orb.vz = Math.abs(orb.z) / travelTime;
+        orb.life = 0;
+        orb.coreMat.color.setHex(0x38bdf8);
+        orb.coreMat.emissive.setHex(0x0284c7);
+        orb.ringMat.color.setHex(0xf43f5e);
+        orb.group.position.set(orb.x, orb.y, orb.z);
+        orb.group.scale.setScalar(1);
+        orb.group.visible = true;
+        bossMouthFlash = 1.0;
+        spawnBurst(orb.x, orb.y, orb.z, _cCyan, 10, 7);
+        return;
+      }
+    }
+  }
+
+  function applyBossDamage(dmg: number, wasParry: boolean): void {
+    if (!bossActive || bossDefeated) return;
+    bossHp = Math.max(0, bossHp - dmg);
+    bossHitFlash = 1.0;
+    bossBounce = 1.0;
+    shakeTimer = wasParry ? 0.28 : 0.2;
+    const rewardCoins = wasParry ? 80 : 35;
+    coinsCollected += rewardCoins;
+    score += Math.round((wasParry ? 640 : 320) * stageMultiplier);
+    spawnBurst(bossX, bossY, bossZ + 1.4, _cGold, wasParry ? 22 : 16, 14);
+    spawnBurst(bossX, bossY, bossZ + 1.4, _cCyan, 14, 12);
+
+    if (bossHp <= 0) {
+      bossActive = false;
+      bossDefeated = true;
+      frostDragon.group.visible = false;
+      for (const orb of bossIceOrbPool) {
+        orb.active = false;
+        orb.group.visible = false;
+      }
+      coinsCollected += 300;
+      score += Math.round(1500 * stageMultiplier);
+      shakeTimer = 0.42;
+      jackpotFireworkTimer = 3.4;
+      jackpotFireworkAccum = 0;
+      triggerSleighBounce(1.45);
+      spawnPopup("jackpot", bossX, bossY + 1.6, bossZ + 3, 4.1);
+      spawnVipFirework(bossX, bossY, bossZ);
+      spawnVipFirework(bossX - 4.5, bossY + 2.2, bossZ + 3);
+      spawnVipFirework(bossX + 4.5, bossY + 2.2, bossZ + 3);
+      setBannerEvent("JACKPOT! Muz Ajdahosi yengildi: +300 şirinlik va bayram salyuti!");
+      callbacks.onSoundEvent("bossDefeat");
+    } else {
+      if (!bossPhase2 && bossHp <= Math.ceil(BOSS_MAX_HP / 2)) {
+        bossPhase2 = true;
+        frostDragon.eyeMat.color.setHex(0xf43f5e);
+        frostDragon.wingMat.color.setHex(0xc084fc);
+        frostDragon.wingMat.emissive.setHex(0x9333ea);
+        shakeTimer = 0.3;
+        setBannerEvent("MUZ AJDAHOSI ĞAZABLANDI! Endi qöş muz şari otadi!");
+      } else if (!wasParry) {
+        spawnPopup("bossHit", bossX, bossY + 1.8, bossZ + 2.2, 3.1);
+        setBannerEvent(`MUZ AJDAHOSI! Qolgan jon: ${bossHp}/${BOSS_MAX_HP} (+35 şirinlik)`);
+      }
+      callbacks.onSoundEvent(wasParry ? "bossParry" : "bossHit");
+    }
+    emitHud(true);
+  }
+
   function spawnPowerUp(): void {
-    const preferShield = shields < MAX_SHIELDS && Math.random() < 0.62;
-    const targetKind: "magnet" | "shield" = preferShield
-      ? "shield"
-      : Math.random() < 0.58
-        ? "magnet"
-        : "shield";
+    const roll = Math.random();
+    let targetKind: PowerUpKind;
+    if (shields < MAX_SHIELDS && roll < 0.28) {
+      targetKind = "shield";
+    } else if (roll < 0.46) {
+      targetKind = "mystery";
+    } else if (roll < 0.64) {
+      targetKind = "candyRain";
+    } else if (roll < 0.82) {
+      targetKind = "time";
+    } else {
+      targetKind = "magnet";
+    }
     for (let i = 0; i < powerUpPool.length; i++) {
       const p = powerUpPool[i];
       if (!p.active && p.kind === targetKind) {
@@ -3087,37 +4802,87 @@ export function mountWinterCourierScene(
       cl.mesh.position.y += Math.sin(elapsedTime * 0.8 + cl.phase) * 0.004;
     }
 
-    // 3-Tier Chunky Cartoon Snowy Pine Trees with gentle winter breeze sway
+    // Lush Curved Disney Pine Trees + Marshmallow Snow Collars + Golden Star Baubles
     for (let i = 0; i < treeCount; i++) {
       const tc = treeCoords[i];
       tc.z += forwardSpeed * dt;
       if (tc.z > 16) {
         tc.z -= 140;
       }
-      const sway = Math.sin(elapsedTime * 1.9 + i * 0.65) * 0.045;
-      _dummy.rotation.set(0, i * 0.7, sway * 0.5);
-      _dummy.scale.setScalar(tc.scale);
-      _dummy.position.set(tc.x, 0.65 * tc.scale, tc.z);
+      const baseY = Math.max(-0.08, groundHeightAt(tc.x, tc.z) - 0.16);
+      const sway = Math.sin(elapsedTime * 1.8 + i * 0.65) * 0.042;
+      const rotY = i * 0.85;
+      const s = tc.scale;
+
+      // Grounded root-flared cocoa trunk sitting flush on the rolling snowbank!
+      _dummy.rotation.set(0, rotY, tc.lean * 0.5 + sway * 0.35);
+      _dummy.scale.setScalar(s);
+      _dummy.position.set(tc.x, baseY, tc.z);
       _dummy.updateMatrix();
       trunkInst.setMatrixAt(i, _dummy.matrix);
 
-      _dummy.rotation.set(0, i * 0.7, sway);
-      _dummy.position.set(tc.x, 1.85 * tc.scale, tc.z);
+      // Tier 1 (bottom lush bell bough) + marshmallow snow collar
+      _dummy.rotation.set(0, rotY, tc.lean + sway * 0.7);
+      _dummy.position.set(tc.x, baseY + 1.05 * s, tc.z);
       _dummy.updateMatrix();
       pineBotInst.setMatrixAt(i, _dummy.matrix);
 
-      _dummy.position.set(tc.x, 2.95 * tc.scale, tc.z);
+      _dummy.position.set(tc.x, baseY + 1.62 * s, tc.z);
+      _dummy.updateMatrix();
+      pineSnowBotInst.setMatrixAt(i, _dummy.matrix);
+
+      // Tier 2 (middle lush bell bough) + marshmallow snow collar
+      _dummy.rotation.set(0, rotY + 0.55, tc.lean + sway * 0.9);
+      _dummy.position.set(tc.x, baseY + 2.38 * s, tc.z);
       _dummy.updateMatrix();
       pineMidInst.setMatrixAt(i, _dummy.matrix);
 
-      _dummy.position.set(tc.x, 3.88 * tc.scale, tc.z);
+      _dummy.position.set(tc.x, baseY + 2.94 * s, tc.z);
+      _dummy.updateMatrix();
+      pineSnowMidInst.setMatrixAt(i, _dummy.matrix);
+
+      // Tier 3 (top curved evergreen crown) + plush snowy crown frosting
+      _dummy.rotation.set(0, rotY + 1.1, tc.lean + sway * 1.1);
+      _dummy.position.set(tc.x, baseY + 3.54 * s, tc.z);
       _dummy.updateMatrix();
       pineTopInst.setMatrixAt(i, _dummy.matrix);
+
+      _dummy.position.set(tc.x, baseY + 4.18 * s, tc.z);
+      _dummy.updateMatrix();
+      pineSnowCapInst.setMatrixAt(i, _dummy.matrix);
+
+      // Twinkling golden fairy tree topper / holiday star bauble on outer trees
+      const twinkle = 0.82 + Math.sin(elapsedTime * 4.2 + i * 1.7) * 0.24;
+      _dummy.rotation.set(0, elapsedTime * 1.2 + i, 0);
+      _dummy.scale.setScalar(s * twinkle);
+      _dummy.position.set(tc.x, baseY + 5.18 * s, tc.z);
+      _dummy.updateMatrix();
+      pineBaubleInst.setMatrixAt(i, _dummy.matrix);
     }
     trunkInst.instanceMatrix.needsUpdate = true;
     pineBotInst.instanceMatrix.needsUpdate = true;
     pineMidInst.instanceMatrix.needsUpdate = true;
     pineTopInst.instanceMatrix.needsUpdate = true;
+    pineSnowBotInst.instanceMatrix.needsUpdate = true;
+    pineSnowMidInst.instanceMatrix.needsUpdate = true;
+    pineSnowCapInst.instanceMatrix.needsUpdate = true;
+    pineBaubleInst.instanceMatrix.needsUpdate = true;
+
+    // Soft Marshmallow Snowbank Mounds scrolling along the valley banks
+    for (let i = 0; i < moundCount; i++) {
+      const mc = moundCoords[i];
+      mc.z += forwardSpeed * dt;
+      if (mc.z > 16) {
+        mc.z -= 140;
+      }
+      const moundY = groundHeightAt(mc.x, mc.z) - 0.12;
+      _dummy.rotation.set(0, i * 0.9, 0);
+      _dummy.scale.set(mc.sx, mc.sy, mc.sz);
+      _dummy.position.set(mc.x, moundY, mc.z);
+      _dummy.updateMatrix();
+      snowMoundInst.setMatrixAt(i, _dummy.matrix);
+    }
+    snowMoundInst.instanceMatrix.needsUpdate = true;
 
     // Scroll Candy-Cane Holiday Streetlights
     for (let i = 0; i < lanternCount; i++) {
@@ -3126,55 +4891,57 @@ export function mountWinterCourierScene(
       if (lc.z > 16) {
         lc.z -= 136;
       }
+      const lanternBaseY = Math.max(0, groundHeightAt(lc.x, lc.z) - 0.08);
       _dummy.rotation.set(0, 0, 0);
       _dummy.scale.setScalar(1);
-      _dummy.position.set(lc.x, 1.35, lc.z);
+      _dummy.position.set(lc.x, lanternBaseY + 1.35, lc.z);
       _dummy.updateMatrix();
       lanternPostInst.setMatrixAt(i, _dummy.matrix);
 
       _dummy.rotation.set(0, elapsedTime * 1.4 + i, 0);
       _dummy.scale.setScalar(0.95 + Math.sin(elapsedTime * 5 + i) * 0.08);
-      _dummy.position.set(lc.x, 2.86, lc.z);
+      _dummy.position.set(lc.x, lanternBaseY + 2.86, lc.z);
       _dummy.updateMatrix();
       lanternBulbInst.setMatrixAt(i, _dummy.matrix);
     }
     lanternPostInst.instanceMatrix.needsUpdate = true;
     lanternBulbInst.instanceMatrix.needsUpdate = true;
 
-    // Cheerful Bouncing 3D Cartoon Snowmen cheering along the snowy banks!
+    // Cheerful Bouncing Smooth Disney 3D Snowmen cheering along the snowy banks!
     for (let i = 0; i < snowmanCount; i++) {
       const sc = snowmanCoords[i];
       sc.z += forwardSpeed * dt;
       if (sc.z > 16) {
         sc.z -= 134;
       }
+      const snowBaseY = Math.max(0, groundHeightAt(sc.x, sc.z) - 0.06);
       const hop = Math.abs(Math.sin(elapsedTime * 3.4 + sc.phase)) * 0.16;
       const tilt = Math.sin(elapsedTime * 3.4 + sc.phase) * 0.1;
       const faceYaw = sc.x > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
 
       _dummy.rotation.set(0, faceYaw, tilt);
       _dummy.scale.set(1 + hop * 0.18, 1 - hop * 0.12, 1 + hop * 0.18);
-      _dummy.position.set(sc.x, 0.58 + hop, sc.z);
+      _dummy.position.set(sc.x, snowBaseY + 0.58 + hop, sc.z);
       _dummy.updateMatrix();
       snowmanBodyInst.setMatrixAt(i, _dummy.matrix);
 
       _dummy.scale.setScalar(1);
-      _dummy.position.set(sc.x, 1.42 + hop * 1.15, sc.z);
+      _dummy.position.set(sc.x, snowBaseY + 1.42 + hop * 1.15, sc.z);
       _dummy.updateMatrix();
       snowmanHeadInst.setMatrixAt(i, _dummy.matrix);
 
       _dummy.rotation.set(Math.PI / 2, 0, tilt);
-      _dummy.position.set(sc.x, 1.08 + hop * 1.05, sc.z);
+      _dummy.position.set(sc.x, snowBaseY + 1.08 + hop * 1.05, sc.z);
       _dummy.updateMatrix();
       snowmanScarfInst.setMatrixAt(i, _dummy.matrix);
 
       _dummy.rotation.set(0, 0, sc.x > 0 ? Math.PI / 2 : -Math.PI / 2);
-      _dummy.position.set(sc.x + (sc.x > 0 ? -0.45 : 0.45), 1.42 + hop * 1.15, sc.z);
+      _dummy.position.set(sc.x + (sc.x > 0 ? -0.45 : 0.45), snowBaseY + 1.42 + hop * 1.15, sc.z);
       _dummy.updateMatrix();
       snowmanNoseInst.setMatrixAt(i, _dummy.matrix);
 
       _dummy.rotation.set(0, faceYaw, tilt * 1.3);
-      _dummy.position.set(sc.x, 1.9 + hop * 1.25, sc.z);
+      _dummy.position.set(sc.x, snowBaseY + 1.9 + hop * 1.25, sc.z);
       _dummy.updateMatrix();
       snowmanHatInst.setMatrixAt(i, _dummy.matrix);
     }
@@ -3187,11 +4954,14 @@ export function mountWinterCourierScene(
     for (let i = 0; i < snowFlakeCount; i++) {
       const f = flakeCoords[i];
       f.y -= f.speedY * dt;
+      f.x += windDir * 7.2 * dt;
       f.z += forwardSpeed * 0.65 * dt;
       if (f.y < 0.3) f.y = 15 + Math.random() * 3;
+      if (f.x > 16) f.x -= 32;
+      if (f.x < -16) f.x += 32;
       if (f.z > 10) f.z -= 58;
       _dummy.position.set(f.x + Math.sin(elapsedTime * 1.4 + i) * 0.35, f.y, f.z);
-      _dummy.rotation.set(elapsedTime + i, elapsedTime * 0.7, 0);
+      _dummy.rotation.set(elapsedTime + i, elapsedTime * 0.7, windDir * 0.35);
       _dummy.scale.setScalar(1);
       _dummy.updateMatrix();
       snowFlakesInst.setMatrixAt(i, _dummy.matrix);
@@ -3309,10 +5079,19 @@ export function mountWinterCourierScene(
     }
   };
 
-  const stepSimulation = (dt: number) => {
+  const stepSimulation = (rawDt: number) => {
+    // Brief cinematic hit-stop on Perfect 3× drops & Boss Ice Orb Parries!
+    if (hitStopTimer > 0) {
+      hitStopTimer = Math.max(0, hitStopTimer - rawDt);
+      emitHud(false);
+      return;
+    }
+    const dt = rawDt;
+    const worldDt = slowMoTimer > 0 ? dt * 0.52 : dt;
     elapsedTime += dt;
     const isPlaying = phase === "playing";
     const forwardSpeed = isPlaying ? getForwardSpeed() : 10;
+    const worldSpeed = slowMoTimer > 0 ? forwardSpeed * 0.56 : forwardSpeed;
 
     // Live shimmering Northern Lights & occasional Shooting Star
     auroraArc1.rotation.z = 0.45 + Math.sin(elapsedTime * 0.45) * 0.09;
@@ -3343,10 +5122,19 @@ export function mountWinterCourierScene(
       }
     }
 
+    // Smooth atmospheric fog & sky tint per stage
+    if (scene.fog instanceof THREE.FogExp2 && scene.background instanceof THREE.Color) {
+      const targetFog = stage === 3 ? _cFogStage3 : stage === 2 ? _cFogStage2 : _cFogStage1;
+      const targetBg = stage === 3 ? _cBgStage3 : stage === 2 ? _cBgStage2 : _cBgStage1;
+      scene.fog.color.lerp(targetFog, 1 - Math.exp(-1.5 * dt));
+      scene.background.lerp(targetBg, 1 - Math.exp(-1.5 * dt));
+    }
+
     // Scroll snow ground texture smoothly
-    snowGroundTex.offset.y = (snowGroundTex.offset.y - (forwardSpeed * dt) / 18.8) % 1;
+    snowGroundTex.offset.y = (snowGroundTex.offset.y - (worldSpeed * dt) / 18.8) % 1;
 
     if (isPlaying) {
+      runElapsed += dt;
       timeLeft -= dt;
       const ceilSec = Math.ceil(timeLeft);
       if (ceilSec >= 1 && ceilSec <= 5 && ceilSec < lastCountdownTick) {
@@ -3356,10 +5144,71 @@ export function mountWinterCourierScene(
       if (timeLeft <= 0) {
         finishRun();
       }
+
+      // 3-Stage Progressive Escalation (#5)
+      if (stage === 1 && runElapsed >= 16) {
+        stage = 2;
+        stageName = "2-bosqiç · Tezkor Şafaq";
+        stageMultiplier = 1.5;
+        shakeTimer = 0.16;
+        triggerSleighBounce(0.9);
+        setBannerEvent("2-BOSQIÇ: Tezkor Şafaq! Ball ×1.5 va Qişki şamol!");
+        callbacks.onSoundEvent("stageUp");
+        emitHud(true);
+      } else if (stage === 2 && runElapsed >= 33) {
+        stage = 3;
+        stageName = "3-bosqiç · Qor Böroni";
+        stageMultiplier = 2;
+        shakeTimer = 0.24;
+        triggerSleighBounce(1.1);
+        setBannerEvent("3-BOSQIÇ: Qor Böroni! Ball ×2 · Muz Ajdahosi yaqinlaşmoqda!");
+        callbacks.onSoundEvent("stageUp");
+        emitHud(true);
+      }
+
+      // Polar Express Holiday Train Spawn (#7) around 18s into run!
+      if (!holidayTrain.spawned && runElapsed >= 18 && timeLeft > 10) {
+        spawnHolidayTrain();
+      }
+
+      // Periodic Winter Crosswind Gusts (#3) in Stage 2 & 3
+      if (stage >= 2) {
+        if (windTimer > 0) {
+          windTimer = Math.max(0, windTimer - dt);
+          if (windTimer <= 0) {
+            windDir = 0;
+            windCooldown = 9.5 + Math.random() * 4.5;
+          }
+        } else {
+          windCooldown -= dt;
+          if (windCooldown <= 0) {
+            windDir = Math.random() < 0.5 ? -1 : 1;
+            windTimer = 5.0;
+            setBannerEvent(
+              windDir > 0
+                ? "QIŞKI ŞAMOL (Öngga →)! Çanani muvozanatda tuting!"
+                : "QIŞKI ŞAMOL (← Çapga)! Çanani muvozanatda tuting!",
+            );
+            callbacks.onSoundEvent("windGust");
+          }
+        }
+      }
+
       if (dropCooldown > 0) dropCooldown = Math.max(0, dropCooldown - dt);
       if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
       if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
       if (magnetTimer > 0) magnetTimer = Math.max(0, magnetTimer - dt);
+      if (candyRainTimer > 0) {
+        candyRainTimer = Math.max(0, candyRainTimer - dt);
+        candyRainAccum += dt;
+        if (candyRainAccum >= 0.22) {
+          candyRainAccum = 0;
+          spawnRainCandy();
+        }
+      }
+      if (giantTimer > 0) giantTimer = Math.max(0, giantTimer - dt);
+      if (slowMoTimer > 0) slowMoTimer = Math.max(0, slowMoTimer - dt);
+      if (vacuumWaveTimer > 0) vacuumWaveTimer = Math.max(0, vacuumWaveTimer - dt);
       if (turboTimer > 0) turboTimer = Math.max(0, turboTimer - dt);
       if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
       if (lastEventTimer > 0) lastEventTimer = Math.max(0, lastEventTimer - dt);
@@ -3387,10 +5236,19 @@ export function mountWinterCourierScene(
         );
         sleighX = THREE.MathUtils.damp(sleighX, desiredX, 11.5, dt);
         sleighY = THREE.MathUtils.damp(sleighY, desiredY, 10.5, dt);
+        if (windDir !== 0 && turboTimer <= 0 && giantTimer <= 0) {
+          sleighX += windDir * 2.4 * worldDt;
+        }
         sleighVelX = (sleighX - prevX) / Math.max(0.004, dt);
         sleighVelY = (sleighY - prevY) / Math.max(0.004, dt);
       } else if (nudgeTargetX !== null || nudgeTargetY !== null) {
         if (nudgeTargetX !== null) {
+          if (windDir !== 0 && turboTimer <= 0 && giantTimer <= 0) {
+            nudgeTargetX = Math.max(
+              -SLEIGH_X_LIMIT,
+              Math.min(SLEIGH_X_LIMIT, nudgeTargetX + windDir * 2.4 * worldDt),
+            );
+          }
           sleighX = THREE.MathUtils.damp(sleighX, nudgeTargetX, 13.5, dt);
         }
         if (nudgeTargetY !== null) {
@@ -3404,6 +5262,9 @@ export function mountWinterCourierScene(
         sleighVelX = THREE.MathUtils.damp(sleighVelX, desiredVelX, 11.0, dt);
         sleighVelY = THREE.MathUtils.damp(sleighVelY, desiredVelY, 10.5, dt);
         sleighX += sleighVelX * dt;
+        if (windDir !== 0 && turboTimer <= 0 && giantTimer <= 0) {
+          sleighX += windDir * 2.8 * worldDt;
+        }
         sleighY += sleighVelY * dt;
       }
 
@@ -3415,33 +5276,38 @@ export function mountWinterCourierScene(
       sleighBank = THREE.MathUtils.damp(sleighBank, targetBank, 9.5, dt);
       sleighPitch = THREE.MathUtils.damp(sleighPitch, targetPitch, 9.5, dt);
 
-      score += dt * 12 * combo * (turboTimer > 0 ? 2 : 1);
+      score += dt * 12 * combo * stageMultiplier * (turboTimer > 0 ? 2 : 1);
 
       // Spawners
-      cottageSpawnTimer -= dt;
+      cottageSpawnTimer -= worldDt;
       if (cottageSpawnTimer <= 0) {
         spawnCottage();
-        cottageSpawnTimer = 2.0 + Math.random() * 1.05;
+        cottageSpawnTimer = (stage === 3 ? 1.85 : 2.05) + Math.random() * 0.95;
       }
-      coinWaveTimer -= dt;
+      coinWaveTimer -= worldDt;
       if (coinWaveTimer <= 0) {
         spawnCoinArc();
         coinWaveTimer = 1.55 + Math.random() * 0.7;
       }
-      ringSpawnTimer -= dt;
+      ringSpawnTimer -= worldDt;
       if (ringSpawnTimer <= 0) {
         spawnRing();
-        ringSpawnTimer = 5.2 + Math.random() * 2.1;
+        ringSpawnTimer = 5.0 + Math.random() * 2.1;
       }
-      hazardSpawnTimer -= dt;
+      hazardSpawnTimer -= worldDt;
       if (hazardSpawnTimer <= 0) {
         spawnHazard();
-        hazardSpawnTimer = Math.max(1.65, 3.05 - (RUN_DURATION_SEC - timeLeft) * 0.025);
+        hazardSpawnTimer = Math.max(1.45, 2.95 - runElapsed * 0.028);
+      }
+      birdSpawnTimer -= worldDt;
+      if (birdSpawnTimer <= 0) {
+        spawnWinterBird();
+        birdSpawnTimer = stage === 3 ? 4.4 + Math.random() * 2.2 : stage === 2 ? 5.6 + Math.random() * 2.4 : 8.2;
       }
       powerUpSpawnTimer -= dt;
       if (powerUpSpawnTimer <= 0) {
         spawnPowerUp();
-        powerUpSpawnTimer = 7.4 + Math.random() * 3.0;
+        powerUpSpawnTimer = 5.6 + Math.random() * 2.6;
       }
     } else {
       // Gentle showcase hover on Start/Ended screen
@@ -3451,26 +5317,50 @@ export function mountWinterCourierScene(
       sleighPitch = Math.cos(elapsedTime * 1.3) * 0.05;
     }
 
-    // Damped harmonic spring for Pixar squash-and-stretch sleigh bounce!
+    // Damped harmonic spring for Pixar squash-and-stretch sleigh bounce + Giant Sleigh scale!
     sleighSquashVel += (-sleighSquash * 175 - sleighSquashVel * 14) * dt;
     sleighSquash = Math.max(-0.45, Math.min(0.45, sleighSquash + sleighSquashVel * dt));
+    const targetGiantScale = giantTimer > 0 ? 1.42 : 1.0;
+    currentGiantScale = THREE.MathUtils.damp(currentGiantScale, targetGiantScale, 7.5, dt);
 
     // Apply sleigh transform, elastic squash-and-stretch, bouncy hat pom & soft ground shadow
     const hoverBob = Math.sin(elapsedTime * 4.2) * 0.1;
     sleighModel.group.position.set(sleighX, sleighY + hoverBob, 0);
     sleighModel.group.rotation.set(sleighPitch, 0, sleighBank);
     sleighModel.group.scale.set(
-      1 + sleighSquash * 0.16,
-      1 - sleighSquash * 0.14,
-      1 + sleighSquash * 0.12,
+      currentGiantScale * (1 + sleighSquash * 0.16),
+      currentGiantScale * (1 - sleighSquash * 0.14),
+      currentGiantScale * (1 + sleighSquash * 0.12),
     );
+    const isInvincible = turboTimer > 0 || giantTimer > 0;
     sleighModel.group.visible =
-      invulnTimer <= 0 || turboTimer > 0 || Math.floor(elapsedTime * 14) % 2 === 0;
+      invulnTimer <= 0 || isInvincible || Math.floor(elapsedTime * 14) % 2 === 0;
     sleighModel.scarfTail.rotation.y = Math.sin(elapsedTime * (turboTimer > 0 ? 22 : 12)) * 0.36;
     sleighModel.hatPom.position.x = -sleighBank * 0.36 + Math.sin(elapsedTime * 9.5) * 0.04;
     sleighModel.hatPom.position.y = 1.98 + Math.sin(elapsedTime * 11) * 0.05 - sleighPitch * 0.22;
 
-    const shadowScale = Math.max(0.55, 1.18 - (sleighY - SLEIGH_Y_MIN) * 0.1);
+    // Lively 3D cartoon flying reindeer gallop, bounding flight, banking lead & Rudolph nose glow!
+    const gallopRate = turboTimer > 0 ? 18 : boostTimer > 0 ? 14.5 : 11.2;
+    for (let rIdx = 0; rIdx < sleighModel.reindeer.length; rIdx++) {
+      const deer = sleighModel.reindeer[rIdx];
+      const gPhase = elapsedTime * gallopRate + deer.phase;
+      const stride = Math.sin(gPhase);
+      const lift = Math.abs(Math.cos(gPhase));
+      deer.group.position.x = deer.baseX - sleighBank * 0.45;
+      deer.group.position.y = 0.28 + lift * 0.22;
+      deer.group.rotation.x = stride * 0.14 - sleighPitch * 0.45;
+      deer.group.rotation.z = sleighBank * 0.3;
+      deer.headGroup.rotation.x = -stride * 0.12;
+      deer.frontLeftLeg.rotation.x = stride * 0.82;
+      deer.frontRightLeg.rotation.x = -stride * 0.82;
+      deer.backLeftLeg.rotation.x = -stride * 0.78;
+      deer.backRightLeg.rotation.x = stride * 0.78;
+      if (deer.noseMat) {
+        deer.noseMat.emissiveIntensity = 1.45 + Math.sin(elapsedTime * 9) * 0.55;
+      }
+    }
+
+    const shadowScale = Math.max(0.55, (1.18 - (sleighY - SLEIGH_Y_MIN) * 0.1) * currentGiantScale);
     sleighGroundShadow.position.set(sleighX, 0.08, 0);
     sleighGroundShadow.scale.set(shadowScale, shadowScale, 1);
     sleighGroundShadowMat.opacity = Math.max(0.22, 0.56 - (sleighY - SLEIGH_Y_MIN) * 0.06);
@@ -3488,26 +5378,35 @@ export function mountWinterCourierScene(
       ex.scale.set(1, flameScale, 1);
     }
 
-    // Super Turbo Aura & Magnet Field Visuals
-    sleighTurboAura.visible = turboTimer > 0;
-    if (turboTimer > 0) {
+    // Super Turbo / Giant Sleigh Aura & Magnet Field Visuals
+    sleighTurboAura.visible = turboTimer > 0 || giantTimer > 0;
+    if (turboTimer > 0 || giantTimer > 0) {
       turboShell.rotation.y += dt * 3.2;
       turboShell.rotation.x += dt * 1.6;
       turboRing.rotation.z -= dt * 5.2;
+      turboShellMat.color.setHex(giantTimer > 0 && turboTimer <= 0 ? 0xf97316 : 0xfde047);
       turboShellMat.opacity = 0.18 + Math.sin(elapsedTime * 16) * 0.06;
     }
-    magnetFieldRing.visible = magnetTimer > 0;
-    if (magnetTimer > 0) {
-      magnetFieldRing.rotation.z += dt * 4.4;
-      const mScale = 0.94 + Math.sin(elapsedTime * 9) * 0.08;
+    magnetFieldRing.visible = magnetTimer > 0 || vacuumWaveTimer > 0;
+    if (magnetTimer > 0 || vacuumWaveTimer > 0) {
+      magnetFieldRing.rotation.z += dt * (vacuumWaveTimer > 0 ? 9.5 : 4.4);
+      const mScale = vacuumWaveTimer > 0 ? 1.35 : 0.94 + Math.sin(elapsedTime * 9) * 0.08;
       magnetFieldRing.scale.setScalar(mScale);
     }
 
     sleighLight.position.set(sleighX, sleighY + 1.15, 2.2);
     sleighLight.color.setHex(
-      turboTimer > 0 ? 0xfff3b0 : magnetTimer > 0 ? 0xfbcfe8 : skinLightHex,
+      turboTimer > 0
+        ? 0xfff3b0
+        : giantTimer > 0
+          ? 0xfdba74
+          : slowMoTimer > 0
+            ? 0xddd6fe
+            : magnetTimer > 0
+              ? 0xfbcfe8
+              : skinLightHex,
     );
-    sleighLight.intensity = turboTimer > 0 ? 4.2 : 2.5;
+    sleighLight.intensity = turboTimer > 0 || giantTimer > 0 ? 4.2 : 2.5;
 
     // Emit Runner Starlight Trails tinted by active skin / power-up
     trailEmitAccum += dt;
@@ -3517,11 +5416,13 @@ export function mountWinterCourierScene(
       const trailCol =
         turboTimer > 0
           ? _cWhite
-          : magnetTimer > 0
-            ? _cMagenta
-            : boostTimer > 0
-              ? _cCyan
-              : _cSkinTrail;
+          : slowMoTimer > 0
+            ? _cViolet
+            : magnetTimer > 0 || candyRainTimer > 0
+              ? _cMagenta
+              : boostTimer > 0
+                ? _cCyan
+                : _cSkinTrail;
       emitRunnerTrail(trailCol);
     }
 
@@ -3531,11 +5432,51 @@ export function mountWinterCourierScene(
     let reticleLocked = false;
     let reticleLockedVip = false;
 
+    // Move & animate Polar Express Holiday Train (#7)
+    if (holidayTrain.active) {
+      holidayTrain.z += forwardSpeed * 0.52 * worldDt;
+      holidayTrain.x = holidayTrain.baseX + Math.sin(holidayTrain.z * 0.045) * 2.1;
+      holidayTrain.group.position.set(holidayTrain.x, 0.15, holidayTrain.z);
+
+      for (let sIdx = 0; sIdx < holidayTrain.smokePuffs.length; sIdx++) {
+        const puff = holidayTrain.smokePuffs[sIdx];
+        const cycle = (elapsedTime * 1.15 + sIdx / holidayTrain.smokePuffs.length) % 1;
+        puff.position.set(
+          Math.sin(cycle * Math.PI * 2) * 0.25,
+          3.45 + cycle * 2.6,
+          2.65 - cycle * 2.2,
+        );
+        const sc = 0.65 + Math.sin(cycle * Math.PI) * 1.15;
+        puff.scale.setScalar(sc);
+      }
+
+      for (let w = 0; w < holidayTrain.wagons.length; w++) {
+        const wag = holidayTrain.wagons[w];
+        if (wag.bounceTimer > 0) {
+          wag.bounceTimer = Math.max(0, wag.bounceTimer - dt * 2.5);
+          const bScale = 1 + Math.sin((1 - wag.bounceTimer) * Math.PI * 2.5) * wag.bounceTimer * 0.35;
+          wag.giftMesh.scale.setScalar(bScale);
+        }
+        if (!wag.delivered) {
+          const wz = holidayTrain.z + wag.offsetZ;
+          if (Math.hypot(sleighX - holidayTrain.x, reticleZ - wz) <= 3.6) {
+            reticleLocked = true;
+            reticleLockedVip = true;
+          }
+        }
+      }
+
+      if (holidayTrain.z > 32) {
+        holidayTrain.active = false;
+        holidayTrain.group.visible = false;
+      }
+    }
+
     // Move & check Cottages (with rising chimney smoke puffs & Pixar delivery celebration hop!)
     for (let i = 0; i < cottagePool.length; i++) {
       const cot = cottagePool[i];
       if (!cot.active) continue;
-      cot.z += forwardSpeed * dt;
+      cot.z += worldSpeed * dt;
       if (cot.z > 15) {
         cot.active = false;
         cot.group.visible = false;
@@ -3585,11 +5526,12 @@ export function mountWinterCourierScene(
     reticleBeamMat.opacity = reticleLocked ? 0.36 : 0.14;
     reticleGroup.scale.setScalar(reticleLocked ? 1.28 + Math.sin(elapsedTime * 12) * 0.08 : 0.95);
 
-    // Move & check Coins (with Candy Magnet & juicy near-miss vacuum pull!)
+    // Move & check Coins (with Candy Magnet, Perfect Vacuum Shockwave & silky near-miss pull!)
+    const pickupRadius = giantTimer > 0 ? 3.15 : 2.48;
     for (let i = 0; i < coinPool.length; i++) {
       const c = coinPool[i];
       if (!c.active) continue;
-      c.z += forwardSpeed * dt;
+      c.z += worldSpeed * dt;
       if (c.z > 13) {
         c.active = false;
         c.group.visible = false;
@@ -3601,13 +5543,17 @@ export function mountWinterCourierScene(
         const dy = sleighY - c.y;
         const dz = -c.z;
         const dist = Math.hypot(dx, dy, dz);
-        if (magnetTimer > 0 && dist < 11.2 && dist > 0.05) {
-          const pull = Math.min(1, dt * (12.0 + (11.2 - dist) * 1.45));
+        if (vacuumWaveTimer > 0 && dist < 24 && dist > 0.05) {
+          const pull = Math.min(1, dt * 16.5);
+          c.x += dx * pull;
+          c.y += dy * pull;
+          c.z += dz * pull;
+        } else if (magnetTimer > 0 && dist < 11.5 && dist > 0.05) {
+          const pull = Math.min(1, dt * (12.0 + (11.5 - dist) * 1.45));
           c.x += dx * pull;
           c.y += dy * pull;
           c.z += dz * pull * 0.65;
-        } else if (dist < 3.45 && dist > 0.05) {
-          // Subtle silky near-miss vacuum so collecting candies feels joyful and buttery!
+        } else if (dist < 3.6 && dist > 0.05) {
           const softPull = Math.min(1, dt * 8.5);
           c.x += dx * softPull;
           c.y += dy * softPull;
@@ -3617,14 +5563,14 @@ export function mountWinterCourierScene(
       c.group.position.set(c.x, c.y + Math.sin(elapsedTime * 4 + c.phase) * 0.2, c.z);
       c.group.rotation.y += dt * 3.2;
 
-      if (isPlaying && Math.hypot(c.x - sleighX, c.y - sleighY, c.z) <= 2.48) {
+      if (isPlaying && Math.hypot(c.x - sleighX, c.y - sleighY, c.z) <= pickupRadius) {
         c.active = false;
         c.group.visible = false;
         const mult = turboTimer > 0 ? 2 : 1;
         const baseVal = boostTimer > 0 ? c.value + 4 : c.value;
         const gained = baseVal * mult;
         coinsCollected += gained;
-        score += gained * 5 * combo;
+        score += Math.round(gained * 5 * combo * stageMultiplier);
         addTurboCharge(6);
         triggerSleighBounce(0.38);
         spawnPopup(turboTimer > 0 ? "candyTurbo" : "candy", c.x, c.y + 0.8, c.z, 1.95);
@@ -3634,11 +5580,11 @@ export function mountWinterCourierScene(
       }
     }
 
-    // Move & check Power-Ups (Candy Magnet & Shield Crystal)
+    // Move & check Power-Ups (Magnet, Shield, +5s Time Hourglass, Candy Rain, Mystery Chest!)
     for (let i = 0; i < powerUpPool.length; i++) {
       const p = powerUpPool[i];
       if (!p.active) continue;
-      p.z += forwardSpeed * dt;
+      p.z += worldSpeed * dt;
       if (p.z > 13) {
         p.active = false;
         p.group.visible = false;
@@ -3647,7 +5593,7 @@ export function mountWinterCourierScene(
       p.group.position.set(p.x, p.y + Math.sin(elapsedTime * 3.6 + p.phase) * 0.24, p.z);
       p.group.rotation.y += dt * 2.6;
 
-      if (isPlaying && Math.hypot(p.x - sleighX, p.y - sleighY, p.z) <= 2.65) {
+      if (isPlaying && Math.hypot(p.x - sleighX, p.y - sleighY, p.z) <= 2.75) {
         p.active = false;
         p.group.visible = false;
         triggerSleighBounce(0.95);
@@ -3658,6 +5604,47 @@ export function mountWinterCourierScene(
           spawnBurst(p.x, p.y, p.z, _cMagenta, 16, 11);
           setBannerEvent("Şirinlik Magniti faol! (7.5s)");
           callbacks.onSoundEvent("powerup");
+        } else if (p.kind === "time") {
+          timeLeft += 5;
+          lastCountdownTick = Math.max(lastCountdownTick, Math.ceil(timeLeft) + 1);
+          addTurboCharge(14);
+          spawnPopup("timeBonus", p.x, p.y + 1.1, p.z, 2.75);
+          spawnBurst(p.x, p.y, p.z, _cGold, 18, 12);
+          spawnBurst(p.x, p.y, p.z, _cCyan, 10, 10);
+          setBannerEvent("OLTIN SOAT! +5 soniya qöşildi!");
+          callbacks.onSoundEvent("timeBonus");
+        } else if (p.kind === "candyRain") {
+          candyRainTimer = CANDY_RAIN_DURATION_SEC;
+          candyRainAccum = 0;
+          addTurboCharge(18);
+          spawnPopup("candyRain", p.x, p.y + 1.1, p.z, 2.85);
+          spawnBurst(p.x, p.y, p.z, _cMagenta, 18, 13);
+          spawnBurst(p.x, p.y, p.z, _cGold, 14, 12);
+          setBannerEvent("ŞIRINLIK YOMĞIRI! 6 soniya oltin şirinliklar!");
+          callbacks.onSoundEvent("candyRain");
+        } else if (p.kind === "mystery") {
+          callbacks.onSoundEvent("mysteryBox");
+          const mysteryRoll = Math.floor(Math.random() * 3);
+          if (mysteryRoll === 0) {
+            giantTimer = GIANT_DURATION_SEC;
+            addTurboCharge(24);
+            spawnPopup("giant", p.x, p.y + 1.15, p.z, 2.95);
+            spawnBurst(p.x, p.y, p.z, _cGold, 20, 14);
+            setBannerEvent("SIRLI SANDIQ: GIGANT ÇANA! Tösiqlarni parçalang (6.5s)!");
+          } else if (mysteryRoll === 1) {
+            slowMoTimer = SLOW_MO_DURATION_SEC;
+            addTurboCharge(22);
+            spawnPopup("slowMo", p.x, p.y + 1.15, p.z, 2.9);
+            spawnBurst(p.x, p.y, p.z, _cViolet, 20, 14);
+            setBannerEvent("SIRLI SANDIQ: SEKIN VAQT! Tösiqlar sekinlaşdi (5.5s)!");
+          } else {
+            coinsCollected += 100;
+            score += Math.round(600 * stageMultiplier);
+            addTurboCharge(35);
+            spawnPopup("jackpot100", p.x, p.y + 1.15, p.z, 3.05);
+            spawnVipFirework(p.x, p.y, p.z - 2);
+            setBannerEvent("SIRLI SANDIQ: +100 OLTIN ŞIRINLIK FAVVORASI!");
+          }
         } else {
           spawnPopup("shield", p.x, p.y + 1.0, p.z, 2.55);
           if (shields < MAX_SHIELDS) {
@@ -3669,7 +5656,7 @@ export function mountWinterCourierScene(
           } else {
             const bonus = turboTimer > 0 ? 60 : 30;
             coinsCollected += bonus;
-            score += 240 * combo;
+            score += Math.round(240 * combo * stageMultiplier);
             boostTimer = Math.max(boostTimer, 2.6);
             addTurboCharge(38);
             spawnBurst(p.x, p.y, p.z, _cGold, 18, 12);
@@ -3677,6 +5664,7 @@ export function mountWinterCourierScene(
             callbacks.onSoundEvent("shield");
           }
         }
+        emitHud(true);
       }
     }
 
@@ -3684,7 +5672,7 @@ export function mountWinterCourierScene(
     for (let i = 0; i < ringPool.length; i++) {
       const r = ringPool[i];
       if (!r.active) continue;
-      r.z += forwardSpeed * dt;
+      r.z += worldSpeed * dt;
       if (r.z > 14) {
         r.active = false;
         r.group.visible = false;
@@ -3697,7 +5685,7 @@ export function mountWinterCourierScene(
         isPlaying &&
         !r.passed &&
         Math.abs(r.z) <= 1.65 &&
-        Math.hypot(r.x - sleighX, r.y - sleighY) <= 2.7
+        Math.hypot(r.x - sleighX, r.y - sleighY) <= 2.75
       ) {
         r.passed = true;
         boostTimer = Math.max(boostTimer, 3.4);
@@ -3706,7 +5694,7 @@ export function mountWinterCourierScene(
         comboTimer = COMBO_MAX_DURATION;
         const bonusCoins = 18 * (turboTimer > 0 ? 2 : 1);
         coinsCollected += bonusCoins;
-        score += 130 * combo * (turboTimer > 0 ? 2 : 1);
+        score += Math.round(130 * combo * stageMultiplier * (turboTimer > 0 ? 2 : 1));
         addTurboCharge(18);
         triggerSleighBounce(1.0);
         spawnPopup("ring", r.x, r.y + 1.25, r.z, 2.65);
@@ -3716,37 +5704,40 @@ export function mountWinterCourierScene(
       }
     }
 
-    // Move & check Grumpy 3D Cartoon Storm Clouds (Shattered in Super Turbo!)
+    // Move & check Grumpy 3D Cartoon Storm Clouds (Weaving in Stage 2/3, Shattered in Turbo/Giant!)
+    const hazardHitRadius = giantTimer > 0 ? 2.45 : 1.78;
     for (let i = 0; i < hazardPool.length; i++) {
       const h = hazardPool[i];
       if (!h.active) continue;
-      h.z += forwardSpeed * dt;
+      h.z += worldSpeed * dt;
       if (h.z > 13) {
         h.active = false;
         h.group.visible = false;
         continue;
       }
+      const weaveAmp = stage === 3 ? 2.3 : stage === 2 ? 1.35 : 0;
+      h.x = h.baseX + Math.sin(elapsedTime * 1.85 + h.phase) * weaveAmp;
       const bobY = Math.sin(elapsedTime * 3.1 + h.phase) * 0.24;
       h.group.position.set(h.x, h.y + bobY, h.z);
-      // Keep grumpy cartoon face facing forward with playful menacing wobble!
       h.group.rotation.set(
         Math.sin(elapsedTime * 2.4 + h.phase) * 0.08,
         Math.sin(elapsedTime * 1.9 + h.phase) * 0.24,
         Math.sin(elapsedTime * 3.6 + h.phase) * 0.14,
       );
 
-      if (isPlaying && Math.hypot(h.x - sleighX, h.y - sleighY, h.z) <= 1.78) {
-        if (turboTimer > 0) {
+      if (isPlaying && Math.hypot(h.x - sleighX, h.y - sleighY, h.z) <= hazardHitRadius) {
+        if (isInvincible) {
           h.active = false;
           h.group.visible = false;
-          coinsCollected += 25;
-          score += 260 * combo;
+          const smashBonus = giantTimer > 0 ? 30 : 25;
+          coinsCollected += smashBonus;
+          score += Math.round(260 * combo * stageMultiplier);
           shakeTimer = 0.12;
           triggerSleighBounce(1.1);
           spawnPopup("smash", h.x, h.y + 1.1, h.z, 2.7);
           spawnBurst(h.x, h.y, h.z, _cCyan, 16, 13);
           spawnBurst(h.x, h.y, h.z, _cGold, 10, 11);
-          setBannerEvent("Muz buluti parçalandi! +25 şirinlik!");
+          setBannerEvent(`Muz buluti parçalandi! +${smashBonus} şirinlik!`);
           callbacks.onSoundEvent("smash");
         } else if (invulnTimer <= 0) {
           h.active = false;
@@ -3768,12 +5759,67 @@ export function mountWinterCourierScene(
       }
     }
 
-    // Move & check Active Dropped Gifts (with gentle smart rooftop homing curve!)
+    // Move & check Flying Disney Snowy Owls (#3 dynamic cross-lane obstacle)
+    for (let i = 0; i < birdPool.length; i++) {
+      const b = birdPool[i];
+      if (!b.active) continue;
+      b.x += b.vx * worldDt;
+      b.z += worldSpeed * 0.88 * dt;
+      if (b.z > 13 || Math.abs(b.x) > 15) {
+        b.active = false;
+        b.group.visible = false;
+        continue;
+      }
+      const flap = Math.sin(elapsedTime * 11.5 + b.phase) * 0.58;
+      b.leftWing.rotation.z = flap;
+      b.rightWing.rotation.z = -flap;
+      const glideY = Math.sin(elapsedTime * 4.5 + b.phase) * 0.25;
+      b.group.position.set(b.x, b.y + glideY, b.z);
+
+      if (isPlaying && Math.hypot(b.x - sleighX, b.y - sleighY, b.z) <= hazardHitRadius) {
+        if (isInvincible) {
+          b.active = false;
+          b.group.visible = false;
+          coinsCollected += 30;
+          score += Math.round(280 * combo * stageMultiplier);
+          shakeTimer = 0.12;
+          triggerSleighBounce(1.0);
+          spawnPopup("smash", b.x, b.y + 1.1, b.z, 2.6);
+          spawnBurst(b.x, b.y, b.z, _cWhite, 14, 11);
+          setBannerEvent("Qor boyquşi quvildi! +30 şirinlik!");
+          callbacks.onSoundEvent("smash");
+        } else if (invulnTimer <= 0) {
+          b.active = false;
+          b.group.visible = false;
+          shields -= 1;
+          combo = 1;
+          comboTimer = 0;
+          invulnTimer = 1.45;
+          shakeTimer = 0.28;
+          triggerSleighBounce(-1.2);
+          spawnPopup("hit", b.x, b.y + 1.1, b.z, 2.5);
+          spawnBurst(b.x, b.y, b.z, _cRose, 14, 10);
+          setBannerEvent("Uçayotgan boyquşga urildingiz! -1 qalqon");
+          callbacks.onSoundEvent("hit");
+          if (shields <= 0) {
+            finishRun();
+          }
+        }
+      }
+    }
+
+    // Move & check Active Dropped Gifts (with smart Polar Express + Cottage homing & Perfect 3×!)
     for (let i = 0; i < giftPool.length; i++) {
       const g = giftPool[i];
       if (!g.active) continue;
 
-      if (g.targetCottageIdx >= 0) {
+      if (g.targetTrainWagonIdx >= 0 && holidayTrain.active) {
+        const wag = holidayTrain.wagons[g.targetTrainWagonIdx];
+        if (wag && !wag.delivered) {
+          g.x = THREE.MathUtils.damp(g.x, holidayTrain.x, 8.2, dt);
+          g.z = THREE.MathUtils.damp(g.z, holidayTrain.z + wag.offsetZ, 3.8, dt);
+        }
+      } else if (g.targetCottageIdx >= 0) {
         const targetCot = cottagePool[g.targetCottageIdx];
         if (targetCot && targetCot.active && !targetCot.delivered) {
           g.x = THREE.MathUtils.damp(g.x, targetCot.x, 7.5, dt);
@@ -3789,13 +5835,65 @@ export function mountWinterCourierScene(
       g.group.rotation.y += dt * 4.2;
       g.group.rotation.x += dt * 1.4;
 
-      // Check delivery hit against cottages (generous joyful cartoon hitbox)
       let hitDelivery = false;
-      if (g.y <= ROOF_TARGET_HEIGHT + 1.35 && g.y >= 1.0) {
+
+      // Check delivery hit against Polar Express wagons (#7)
+      if (holidayTrain.active && g.y <= 3.6 && g.y >= 1.1) {
+        for (let w = 0; w < holidayTrain.wagons.length; w++) {
+          const wag = holidayTrain.wagons[w];
+          if (wag.delivered) continue;
+          const wz = holidayTrain.z + wag.offsetZ;
+          if (Math.hypot(g.x - holidayTrain.x, g.z - wz) <= 3.35) {
+            wag.delivered = true;
+            wag.bounceTimer = 1.0;
+            wag.padMat.color.setHex(0x34d399);
+            wag.padMat.emissive.setHex(0x10b981);
+            wag.giftMesh.visible = true;
+            trainDeliveredCount += 1;
+            deliveries += 1;
+            combo = Math.min(5, combo + 1);
+            maxCombo = Math.max(maxCombo, combo);
+            comboTimer = COMBO_MAX_DURATION;
+
+            const turboMult = turboTimer > 0 ? 2 : 1;
+            const trainCoins = 120 * turboMult;
+            coinsCollected += trainCoins;
+            score += Math.round(550 * combo * stageMultiplier * turboMult);
+            addTurboCharge(32);
+            triggerSleighBounce(1.1);
+            spawnVipFirework(holidayTrain.x, 2.5, wz);
+
+            if (trainDeliveredCount >= 3) {
+              coinsCollected += 250;
+              score += Math.round(1200 * stageMultiplier);
+              jackpotFireworkTimer = Math.max(jackpotFireworkTimer, 2.0);
+              spawnPopup("trainMega", holidayTrain.x, 4.8, wz, 3.6);
+              setBannerEvent("POLAR EXPRESS TÖLIQ YETKAZILDI! +250 MEGA BONUS!");
+              callbacks.onSoundEvent("vipDelivery");
+            } else {
+              spawnPopup("trainHit", holidayTrain.x, 4.4, wz, 3.15);
+              setBannerEvent(`Polar Express vagoni (${trainDeliveredCount}/3)! +${trainCoins} şirinlik!`);
+              callbacks.onSoundEvent("trainHit");
+            }
+
+            g.active = false;
+            g.targetCottageIdx = -1;
+            g.targetTrainWagonIdx = -1;
+            g.group.visible = false;
+            hitDelivery = true;
+            emitHud(true);
+            break;
+          }
+        }
+      }
+
+      // Check delivery hit against cottages (with Bullseye PERFECT 3× & Vacuum Shockwave #4!)
+      if (!hitDelivery && g.y <= ROOF_TARGET_HEIGHT + 1.35 && g.y >= 1.0) {
         for (let cIdx = 0; cIdx < cottagePool.length; cIdx++) {
           const cot = cottagePool[cIdx];
           if (!cot.active || cot.delivered) continue;
-          if (Math.hypot(g.x - cot.x, g.z - cot.z) <= 3.4) {
+          const landDist = Math.hypot(g.x - cot.x, g.z - cot.z);
+          if (landDist <= 3.4) {
             cot.delivered = true;
             cot.bounceTimer = 1.0;
             cot.vipCrown.visible = false;
@@ -3810,13 +5908,29 @@ export function mountWinterCourierScene(
             maxCombo = Math.max(maxCombo, combo);
             comboTimer = COMBO_MAX_DURATION;
 
+            const isPerfect = g.wasBullseyeAim || landDist <= 1.35;
             const vipMult = cot.isVip ? 2 : 1;
             const turboMult = turboTimer > 0 ? 2 : 1;
-            const deliveryCoins = (35 + (combo - 1) * 10) * vipMult * turboMult;
+            const perfectScoreMult = isPerfect ? 3 : 1;
+            const perfectCoinBonus = isPerfect ? 25 : 0;
+            const deliveryCoins = (35 + (combo - 1) * 10) * vipMult * turboMult + perfectCoinBonus;
             coinsCollected += deliveryCoins;
-            score += 220 * combo * vipMult * turboMult;
+            score += Math.round(220 * combo * vipMult * turboMult * stageMultiplier * perfectScoreMult);
 
-            if (cot.isVip) {
+            if (isPerfect) {
+              perfectDeliveries += 1;
+              vacuumWaveTimer = 0.95;
+              hitStopTimer = 0.055;
+              shakeTimer = Math.max(shakeTimer, 0.16);
+              addTurboCharge(cot.isVip ? 42 : 30);
+              spawnPopup("perfect", cot.x, cot.roofY + 2.4, cot.z, 3.4);
+              spawnVipFirework(cot.x, cot.roofY, cot.z);
+              setBannerEvent(
+                `PERFECT 3×! +${deliveryCoins} şirinlik + Şirinlik vakuumi!`,
+              );
+              callbacks.onSoundEvent("perfectDrop");
+              if (cot.isVip) vipDeliveries += 1;
+            } else if (cot.isVip) {
               vipDeliveries += 1;
               addTurboCharge(35);
               spawnPopup("vip", cot.x, cot.roofY + 2.2, cot.z, 3.2);
@@ -3834,6 +5948,7 @@ export function mountWinterCourierScene(
 
             g.active = false;
             g.targetCottageIdx = -1;
+            g.targetTrainWagonIdx = -1;
             g.group.visible = false;
             hitDelivery = true;
             break;
@@ -3844,12 +5959,260 @@ export function mountWinterCourierScene(
       if (!hitDelivery && (g.y <= 0.25 || g.z > 15)) {
         g.active = false;
         g.targetCottageIdx = -1;
+        g.targetTrainWagonIdx = -1;
         g.group.visible = false;
         spawnBurst(g.x, 0.35, g.z, _cCyan, 6);
       }
     }
 
-    updateTreesAndSnow(forwardSpeed, dt);
+    // 3D Disney Frost Dragon Boss ("Muz Ajdahosi") Entrance, Wing Flap, Ice Orb Attacks & Phase 2 (#1 & #9)
+    if (
+      isPlaying &&
+      !bossSpawned &&
+      (timeLeft <= BOSS_APPEAR_SEC || stage === 3) &&
+      timeLeft > 2.0
+    ) {
+      bossSpawned = true;
+      bossActive = true;
+      bossDefeated = false;
+      bossPhase2 = false;
+      bossHp = BOSS_MAX_HP;
+      bossX = 0;
+      bossY = 13.5;
+      bossZ = -64;
+      bossAttackTimer = 2.3;
+      frostDragon.group.position.set(bossX, bossY, bossZ);
+      frostDragon.group.visible = true;
+      shakeTimer = 0.24;
+      setBannerEvent("MUZ AJDAHOSI KELDI! Qor töpi oting va muz şarini qaytaring (2×)!");
+      callbacks.onSoundEvent("bossAppear");
+      emitHud(true);
+    }
+
+    if (bossActive && !bossDefeated) {
+      bossZ = THREE.MathUtils.damp(bossZ, -22.0, 2.6, dt);
+      const weaveSpeed = bossPhase2 ? 1.55 : 1.12;
+      const targetBossX = Math.sin(elapsedTime * weaveSpeed) * 6.8;
+      const targetBossY = 7.0 + Math.cos(elapsedTime * 1.65) * 1.25;
+      bossX = THREE.MathUtils.damp(bossX, targetBossX, 4.2, dt);
+      bossY = THREE.MathUtils.damp(bossY, targetBossY, 4.2, dt);
+
+      // Articulated majestic wing flapping, head breathing & sinuous tail sway
+      const wingFreq = bossPhase2 ? 7.8 : 5.2;
+      const wingAngle = Math.sin(elapsedTime * wingFreq) * 0.56;
+      frostDragon.leftWingPivot.rotation.z = wingAngle;
+      frostDragon.rightWingPivot.rotation.z = -wingAngle;
+      frostDragon.headGroup.rotation.x = Math.sin(elapsedTime * 3.0) * 0.09;
+      frostDragon.tailGroup.rotation.y = Math.sin(elapsedTime * 4.2) * 0.28;
+
+      if (bossMouthFlash > 0) {
+        bossMouthFlash = Math.max(0, bossMouthFlash - dt * 2.4);
+      }
+      frostDragon.mouthGlowMat.emissiveIntensity = 1.1 + bossMouthFlash * 2.8;
+
+      if (bossHitFlash > 0) {
+        bossHitFlash = Math.max(0, bossHitFlash - dt * 4.5);
+        frostDragon.bodyMat.color.setHex(bossHitFlash > 0.35 ? 0xfef08a : bossPhase2 ? 0x6366f1 : 0x0ea5e9);
+        frostDragon.bodyMat.emissive.setHex(bossHitFlash > 0.35 ? 0xf97316 : bossPhase2 ? 0x4c1d95 : 0x1e3a8a);
+      }
+      if (bossBounce > 0) {
+        bossBounce = Math.max(0, bossBounce - dt * 3.4);
+      }
+      const bSquash = Math.sin((1 - bossBounce) * Math.PI * 2) * bossBounce * 0.22;
+      frostDragon.group.position.set(bossX, bossY, bossZ);
+      frostDragon.group.rotation.y = Math.sin(elapsedTime * 1.4) * 0.22;
+      frostDragon.group.rotation.z = Math.cos(elapsedTime * weaveSpeed) * 0.14;
+      frostDragon.group.scale.set(1 + bSquash, 1 - bSquash * 0.85, 1 + bSquash);
+      frostDragon.crownGroup.rotation.y += dt * 1.8;
+      frostDragon.orbitGroup.rotation.y -= dt * (bossPhase2 ? 4.2 : 2.6);
+
+      // Dragon fires telegraphed Ice Orbs at the player (dual orbs in Phase 2!)
+      if (isPlaying && bossZ > -26) {
+        bossAttackTimer -= worldDt;
+        if (bossAttackTimer <= 0) {
+          if (bossPhase2) {
+            spawnBossIceOrb(-1.7);
+            spawnBossIceOrb(1.7);
+            bossAttackTimer = 2.45;
+          } else {
+            spawnBossIceOrb(0);
+            bossAttackTimer = 3.05;
+          }
+          emitHud(true);
+        }
+      }
+    }
+
+    // Move & check Boss Ice Orbs (Parry / Reflect back for 2× Damage! #9)
+    for (let i = 0; i < bossIceOrbPool.length; i++) {
+      const orb = bossIceOrbPool[i];
+      if (!orb.active) continue;
+      orb.life += dt;
+      if (orb.reflected) {
+        // Golden parried orb rockets right back into the Frost Dragon!
+        if (bossActive && !bossDefeated) {
+          orb.x = THREE.MathUtils.damp(orb.x, bossX, 11.5, dt);
+          orb.y = THREE.MathUtils.damp(orb.y, bossY, 11.5, dt);
+        }
+        orb.z -= 56 * dt;
+        orb.group.position.set(orb.x, orb.y, orb.z);
+        orb.group.rotation.x -= dt * 14;
+        orb.group.rotation.y += dt * 11;
+
+        if (
+          bossActive &&
+          !bossDefeated &&
+          Math.hypot(orb.x - bossX, orb.y - bossY, orb.z - bossZ) <= 3.7
+        ) {
+          orb.active = false;
+          orb.group.visible = false;
+          applyBossDamage(2, true);
+          continue;
+        }
+        if (orb.z < -68 || orb.life > 2.4) {
+          orb.active = false;
+          orb.group.visible = false;
+        }
+      } else {
+        orb.x += orb.vx * worldDt;
+        orb.y += orb.vy * worldDt;
+        orb.z += orb.vz * worldDt;
+        orb.group.position.set(orb.x, orb.y, orb.z);
+        orb.group.rotation.x += dt * 6;
+        orb.group.rotation.z += dt * 5;
+        const pulse = 1 + Math.sin(elapsedTime * 16 + i) * 0.14;
+        orb.group.scale.setScalar(pulse);
+
+        if (isPlaying && Math.hypot(orb.x - sleighX, orb.y - sleighY, orb.z) <= (giantTimer > 0 ? 2.65 : 1.95)) {
+          if (isInvincible) {
+            // Super Turbo / Giant Sleigh auto-parries incoming Ice Orb back at the Dragon!
+            orb.reflected = true;
+            orb.life = 0;
+            orb.coreMat.color.setHex(0xfef08a);
+            orb.coreMat.emissive.setHex(0xf59e0b);
+            orb.ringMat.color.setHex(0x34d399);
+            hitStopTimer = 0.05;
+            triggerSleighBounce(1.2);
+            spawnPopup("parry", orb.x, orb.y + 1.2, orb.z, 3.15);
+            spawnBurst(orb.x, orb.y, orb.z, _cGold, 16, 12);
+            setBannerEvent("QAYTARILDI! 2× ZARBA Muz Ajdahosiga uçdi!");
+            callbacks.onSoundEvent("bossParry");
+          } else if (invulnTimer <= 0) {
+            orb.active = false;
+            orb.group.visible = false;
+            shields -= 1;
+            combo = 1;
+            comboTimer = 0;
+            invulnTimer = 1.45;
+            shakeTimer = 0.34;
+            triggerSleighBounce(-1.35);
+            spawnPopup("hit", orb.x, orb.y + 1.1, orb.z, 2.6);
+            spawnBurst(orb.x, orb.y, orb.z, _cRose, 16, 11);
+            setBannerEvent("Ajdaho muz şari tegdi! -1 qalqon (Space = Qaytarib ot!)");
+            callbacks.onSoundEvent("hit");
+            if (shields <= 0) {
+              finishRun();
+            }
+          }
+          continue;
+        }
+        if (orb.z > 12 || orb.life > 4.0) {
+          orb.active = false;
+          orb.group.visible = false;
+        }
+      }
+    }
+
+    // Move & check Homing Holiday Snowball Shots (Parries incoming Ice Orbs OR hits Frost Dragon!)
+    for (let i = 0; i < bossShotPool.length; i++) {
+      const shot = bossShotPool[i];
+      if (!shot.active) continue;
+      shot.life += dt;
+
+      let homingToOrb = false;
+      if (shot.targetOrbIdx >= 0) {
+        const tOrb = bossIceOrbPool[shot.targetOrbIdx];
+        if (tOrb && tOrb.active && !tOrb.reflected) {
+          homingToOrb = true;
+          shot.x = THREE.MathUtils.damp(shot.x, tOrb.x, 14.0, dt);
+          shot.y = THREE.MathUtils.damp(shot.y, tOrb.y, 14.0, dt);
+          shot.z -= 48 * dt;
+        } else {
+          shot.targetOrbIdx = -1;
+        }
+      }
+      if (!homingToOrb) {
+        if (bossActive && !bossDefeated) {
+          shot.x = THREE.MathUtils.damp(shot.x, bossX, 9.5, dt);
+          shot.y = THREE.MathUtils.damp(shot.y, bossY, 9.5, dt);
+          shot.z -= 52 * dt;
+        } else {
+          shot.z -= 58 * dt;
+        }
+      }
+      shot.mesh.position.set(shot.x, shot.y, shot.z);
+      shot.mesh.rotation.x -= dt * 10;
+
+      // Check Parry collision against any active incoming Boss Ice Orb!
+      let parriedOrb = false;
+      for (let oIdx = 0; oIdx < bossIceOrbPool.length; oIdx++) {
+        const orb = bossIceOrbPool[oIdx];
+        if (!orb.active || orb.reflected) continue;
+        if (Math.hypot(shot.x - orb.x, shot.y - orb.y, shot.z - orb.z) <= 2.75) {
+          shot.active = false;
+          shot.targetOrbIdx = -1;
+          shot.mesh.visible = false;
+          orb.reflected = true;
+          orb.life = 0;
+          orb.coreMat.color.setHex(0xfef08a);
+          orb.coreMat.emissive.setHex(0xf59e0b);
+          orb.ringMat.color.setHex(0x34d399);
+          hitStopTimer = 0.055;
+          triggerSleighBounce(1.1);
+          spawnPopup("parry", orb.x, orb.y + 1.25, orb.z, 3.2);
+          spawnBurst(orb.x, orb.y, orb.z, _cGold, 18, 13);
+          spawnBurst(orb.x, orb.y, orb.z, _cCyan, 12, 11);
+          setBannerEvent("QAYTARILDI! 2× ZARBA (+80 şirinlik) Ajdahoga uçdi!");
+          callbacks.onSoundEvent("bossParry");
+          parriedOrb = true;
+          break;
+        }
+      }
+      if (parriedOrb) continue;
+
+      if (
+        bossActive &&
+        !bossDefeated &&
+        Math.hypot(shot.x - bossX, shot.y - bossY, shot.z - bossZ) <= 3.55
+      ) {
+        shot.active = false;
+        shot.targetOrbIdx = -1;
+        shot.mesh.visible = false;
+        applyBossDamage(1, false);
+        continue;
+      }
+
+      if (shot.life > 1.35 || shot.z < -70) {
+        shot.active = false;
+        shot.targetOrbIdx = -1;
+        shot.mesh.visible = false;
+      }
+    }
+
+    // Multi-Wave Sky Jackpot Fireworks Celebration!
+    if (jackpotFireworkTimer > 0) {
+      jackpotFireworkTimer = Math.max(0, jackpotFireworkTimer - dt);
+      jackpotFireworkAccum += dt;
+      if (jackpotFireworkAccum >= 0.34) {
+        jackpotFireworkAccum = 0;
+        const fx = (Math.random() - 0.5) * 18;
+        const fy = 6.5 + Math.random() * 5.2;
+        const fz = -16 - Math.random() * 14;
+        spawnVipFirework(fx, fy, fz);
+      }
+    }
+
+    updateTreesAndSnow(worldSpeed, dt);
 
     // Plush, velvety chase camera with smooth spring follow, gentle banking roll & Turbo FOV surge
     const isPortrait = camera.aspect < 0.85;
@@ -3991,6 +6354,7 @@ export function mountWinterCourierScene(
         spawnBurst(sleighX, sleighY + 0.35, 0.4, _cSkinTrail, 14);
       }
     },
+    triggerChallengeWinBonus,
     dispose() {
       disposed = true;
       window.cancelAnimationFrame(rafId);

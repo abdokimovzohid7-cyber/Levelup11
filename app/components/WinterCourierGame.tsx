@@ -9,6 +9,7 @@ import {
   CalendarClock,
   Candy,
   Check,
+  Clock,
   Copy,
   Crown,
   Flame,
@@ -23,12 +24,15 @@ import {
   RotateCcw,
   Share2,
   ShieldAlert,
+  Snowflake,
   Sparkles,
+  Swords,
   Tag,
   Timer,
   Trophy,
   Volume2,
   VolumeX,
+  Wind,
   X,
   Zap,
 } from "lucide-react";
@@ -73,6 +77,7 @@ const INITIAL_HUD: CourierHudSnapshot = {
   coinsCollected: 0,
   deliveries: 0,
   vipDeliveries: 0,
+  perfectDeliveries: 0,
   combo: 1,
   maxCombo: 1,
   comboTimer: 0,
@@ -81,6 +86,9 @@ const INITIAL_HUD: CourierHudSnapshot = {
   maxShields: 3,
   boostTimer: 0,
   magnetTimer: 0,
+  candyRainTimer: 0,
+  giantTimer: 0,
+  slowMoTimer: 0,
   turboCharge: 0,
   turboTimer: 0,
   speedKmh: 91,
@@ -88,6 +96,18 @@ const INITIAL_HUD: CourierHudSnapshot = {
   reticleLocked: false,
   isCountdownUrgent: false,
   lastEventLabel: null,
+  stage: 1,
+  stageName: "1-bosqiç · Sokin Qiş",
+  stageMultiplier: 1,
+  windDir: 0,
+  trainActive: false,
+  trainDeliveredCount: 0,
+  bossActive: false,
+  bossHp: 6,
+  bossMaxHp: 6,
+  bossDefeated: false,
+  bossPhase2: false,
+  bossIncomingAttack: false,
 };
 
 export default function WinterCourierGame() {
@@ -129,7 +149,16 @@ export default function WinterCourierGame() {
     firstRunWelcomeBonus: number;
     wasPractice: boolean;
     newlyEarnedBadges: WinterGameBadgeDefinition[];
+    bossDefeated: boolean;
+    duelWon: boolean;
   } | null>(null);
+  const [duelTarget, setDuelTarget] = useState<{
+    score: number;
+    challenger: string;
+  } | null>(null);
+  const duelTargetRef = useRef<{ score: number; challenger: string } | null>(null);
+  const [duelWonInRun, setDuelWonInRun] = useState(false);
+  const duelWonInRunRef = useRef(false);
   const [displayOutcome, setDisplayOutcome] = useState<{
     score: number;
     coinsAwarded: number;
@@ -211,6 +240,24 @@ export default function WinterCourierGame() {
     refreshLeaderboard();
   }, [refreshLeaderboard]);
 
+  // Parse Friend Duel Challenge URL params (?challengeScore=5000&challenger=Name)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const rawScore = Number(params.get("challengeScore"));
+    if (Number.isFinite(rawScore) && rawScore >= 300 && rawScore <= 500000) {
+      const cleanName = (params.get("challenger") || "Döstingiz")
+        .trim()
+        .slice(0, 24);
+      const parsed = {
+        score: Math.round(rawScore),
+        challenger: cleanName || "Döstingiz",
+      };
+      duelTargetRef.current = parsed;
+      setDuelTarget(parsed);
+    }
+  }, []);
+
   useEffect(() => {
     if (wallet) {
       setSoundEnabled(wallet.soundEnabled);
@@ -226,6 +273,17 @@ export default function WinterCourierGame() {
     const controller = mountWinterCourierScene(host, {
       onHudUpdate(snapshot) {
         setHud(snapshot);
+        const duel = duelTargetRef.current;
+        if (
+          duel &&
+          snapshot.phase === "playing" &&
+          !duelWonInRunRef.current &&
+          snapshot.score >= duel.score
+        ) {
+          duelWonInRunRef.current = true;
+          setDuelWonInRun(true);
+          engineRef.current?.triggerChallengeWinBonus();
+        }
       },
       onSoundEvent(event, meta) {
         const vibrate = (pattern: number | number[]) => {
@@ -262,11 +320,52 @@ export default function WinterCourierGame() {
         } else if (event === "smash") {
           winterGameAudio.playHazardSmash();
           vibrate(15);
+        } else if (event === "bossAppear") {
+          winterGameAudio.setBossMusicMode(true);
+          winterGameAudio.playBossAppear();
+          vibrate([26, 40, 26]);
+        } else if (event === "bossHit") {
+          winterGameAudio.playBossHit();
+          vibrate([18, 20, 18]);
+        } else if (event === "bossDefeat") {
+          winterGameAudio.setBossMusicMode(false);
+          winterGameAudio.playBossDefeat();
+          vibrate([25, 30, 35, 30, 45]);
+        } else if (event === "bossParry") {
+          winterGameAudio.playBossParry();
+          vibrate([20, 22, 34]);
+        } else if (event === "perfectDrop") {
+          winterGameAudio.playPerfectDrop();
+          vibrate([16, 20, 26]);
+        } else if (event === "timeBonus") {
+          winterGameAudio.playTimeBonus();
+          vibrate(16);
+        } else if (event === "candyRain") {
+          winterGameAudio.playCandyRain();
+          vibrate([15, 22, 18]);
+        } else if (event === "mysteryBox") {
+          winterGameAudio.playMysteryBox();
+          vibrate([18, 24, 28]);
+        } else if (event === "trainWhistle") {
+          winterGameAudio.playTrainWhistle();
+          vibrate([22, 30, 22]);
+        } else if (event === "trainHit") {
+          winterGameAudio.playTrainHit();
+          vibrate([18, 24, 28]);
+        } else if (event === "stageUp") {
+          winterGameAudio.playStageUp();
+          vibrate([18, 24, 24]);
+        } else if (event === "windGust") {
+          winterGameAudio.playWindGust();
+        } else if (event === "challengeWon") {
+          winterGameAudio.playChallengeWon();
+          vibrate([22, 26, 36]);
         } else if (event === "tick") winterGameAudio.playCountdownTick(meta?.secLeft ?? 5);
         else if (event === "hit") {
           winterGameAudio.playFrostHit();
           vibrate([32, 24, 32]);
         } else if (event === "finish") {
+          winterGameAudio.stopMusic();
           winterGameAudio.playRunFinish();
           setTouchPad(null);
         }
@@ -297,6 +396,8 @@ export default function WinterCourierGame() {
           firstRunWelcomeBonus: saved.firstRunWelcomeBonus,
           wasPractice: isPractice,
           newlyEarnedBadges: saved.newlyEarnedBadges,
+          bossDefeated: summary.bossDefeated,
+          duelWon: duelWonInRunRef.current,
         });
       },
     });
@@ -305,6 +406,7 @@ export default function WinterCourierGame() {
     const initialSkin = loadWinterGameWallet().selectedSkin ?? "classic";
     controller.setSleighSkin(initialSkin);
     return () => {
+      winterGameAudio.stopMusic();
       controller.dispose();
       engineRef.current = null;
     };
@@ -339,9 +441,12 @@ export default function WinterCourierGame() {
   const handleStartGame = useCallback(
     (forcePractice = false) => {
       winterGameAudio.unlock();
+      winterGameAudio.startMusic();
       const canEarn = !forcePractice && dailyRuns.remaining > 0;
       const isPractice = !canEarn;
       practiceRunRef.current = isPractice;
+      duelWonInRunRef.current = false;
+      setDuelWonInRun(false);
       setPracticeRun(isPractice);
       setRunOutcome(null);
       setShopOpen(false);
@@ -489,16 +594,31 @@ export default function WinterCourierGame() {
     }
   };
 
-  const handleShareInvite = async () => {
+  const handleShareInvite = async (overrideScore?: number) => {
     winterGameAudio.unlock();
-    const scoreText = wallet?.bestScore
-      ? `Men LEVEL Academy Yangi Yil Kuryeri 3D öyinida ${wallet.bestScore.toLocaleString("ru-RU")} ball töpladim!`
-      : "LEVEL Academy Yangi Yil Kuryeri 3D öyinini öynab, kurslarga -20% gaça promokod yuting!";
-    const shareUrl =
+    const challengeScore = Math.max(
+      0,
+      Math.round(
+        typeof overrideScore === "number" && overrideScore > 0
+          ? overrideScore
+          : wallet?.bestScore ?? 0,
+      ),
+    );
+    const playerName =
+      auth.currentUser?.displayName?.trim().split(/\s+/)[0] || "Kuryer";
+    const baseUrl =
       typeof window !== "undefined"
         ? `${window.location.origin}/winter-game`
         : "/winter-game";
-    const fullText = `${scoreText} Siz ham sinab köring: ${shareUrl}`;
+    const shareUrl =
+      challengeScore >= 300
+        ? `${baseUrl}?challengeScore=${challengeScore}&challenger=${encodeURIComponent(playerName)}`
+        : baseUrl;
+    const scoreText =
+      challengeScore >= 300
+        ? `Men LEVEL Academy Yangi Yil Kuryeri 3D öyinida ${challengeScore.toLocaleString("ru-RU")} ball töpladim! Çellenj: natijamni yengib +150 şirinlik oling!`
+        : "LEVEL Academy Yangi Yil Kuryeri 3D öyinini öynab, kurslarga -20% gaça promokod yuting!";
+    const fullText = `${scoreText} ${shareUrl}`;
 
     let sharedOk = false;
     try {
@@ -670,6 +790,15 @@ export default function WinterCourierGame() {
 
         {hud.phase === "playing" && (
           <div className="wg-hud-center">
+            <div
+              className={`wg-stat-chip is-stage is-stage-${hud.stage}`}
+              title={hud.stageName}
+            >
+              <Sparkles size={13} />
+              <strong>
+                {hud.stage}-bosqiç{hud.stageMultiplier > 1 ? ` ×${hud.stageMultiplier}` : ""}
+              </strong>
+            </div>
             <div className={`wg-stat-chip${hud.isCountdownUrgent ? " is-urgent" : ""}`}>
               <Timer size={15} />
               <strong className="tabular-nums">{Math.ceil(hud.timeLeft)}s</strong>
@@ -699,6 +828,24 @@ export default function WinterCourierGame() {
               <div className="wg-stat-chip is-turbo">
                 <Flame size={14} />
                 <strong className="tabular-nums">2× {Math.ceil(hud.turboTimer)}s</strong>
+              </div>
+            )}
+            {hud.giantTimer > 0 && (
+              <div className="wg-stat-chip is-giant">
+                <Crown size={14} />
+                <strong className="tabular-nums">GIGANT {Math.ceil(hud.giantTimer)}s</strong>
+              </div>
+            )}
+            {hud.slowMoTimer > 0 && (
+              <div className="wg-stat-chip is-slowmo">
+                <Clock size={14} />
+                <strong className="tabular-nums">SEKIN {Math.ceil(hud.slowMoTimer)}s</strong>
+              </div>
+            )}
+            {hud.candyRainTimer > 0 && (
+              <div className="wg-stat-chip is-rain">
+                <Candy size={14} />
+                <strong className="tabular-nums">YOMĞIR {Math.ceil(hud.candyRainTimer)}s</strong>
               </div>
             )}
             {hud.magnetTimer > 0 && (
@@ -801,9 +948,99 @@ export default function WinterCourierGame() {
         </div>
       </header>
 
+      {/* Active Battle, Express Train, Crosswind & Duel HUD Stack */}
+      {hud.phase === "playing" &&
+        (hud.bossActive || hud.trainActive || hud.windDir !== 0 || duelTarget) && (
+          <div className="wg-battle-hud-stack">
+            {hud.bossActive && (
+              <div
+                className={`wg-boss-hud-bar${hud.bossPhase2 ? " is-enraged" : ""}`}
+                role="status"
+              >
+                <div className="wg-boss-hud-head">
+                  <span className="wg-boss-hud-title">
+                    <Snowflake size={15} />{" "}
+                    {hud.bossPhase2
+                      ? "MUZ AJDAHOSI · ĞAZAB FAZASI!"
+                      : "MUZ AJDAHOSI · BOSS"}
+                  </span>
+                  <strong className="tabular-nums">
+                    {hud.bossHp}/{hud.bossMaxHp} HP · +300 şirinlik
+                  </strong>
+                </div>
+                <div className="wg-boss-hp-track">
+                  <div
+                    className="wg-boss-hp-fill"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (hud.bossHp / hud.bossMaxHp) * 100))}%`,
+                    }}
+                  />
+                </div>
+                {hud.bossIncomingAttack && (
+                  <div className="wg-boss-parry-alert">
+                    <Zap size={13} />
+                    <span>MUZ ŞARI UÇMOQDA! Space / Bosing = Qaytarib ot (2× ZARBA)</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {hud.trainActive && (
+              <div className="wg-train-hud-pill" role="status">
+                <Gift size={14} />
+                <span>
+                  POLAR EXPRESS · {hud.trainDeliveredCount}/3 vagon (+120 şirinlik)
+                </span>
+              </div>
+            )}
+
+            {hud.windDir !== 0 && (
+              <div className="wg-wind-hud-pill" role="status">
+                <Wind size={14} />
+                <span>
+                  {hud.windDir > 0 ? "QIŞKI ŞAMOL →" : "← QIŞKI ŞAMOL"}
+                </span>
+              </div>
+            )}
+
+            {duelTarget && (
+              <div className={`wg-duel-hud-bar${duelWonInRun ? " is-won" : ""}`}>
+                <div className="wg-duel-hud-head">
+                  <span>
+                    <Swords size={14} />{" "}
+                    {duelWonInRun
+                      ? `ÇELLENJ YENGILDI! (${duelTarget.challenger})`
+                      : `ÇELLENJ: ${duelTarget.challenger} (${duelTarget.score.toLocaleString("ru-RU")} ball)`}
+                  </span>
+                  <strong className="tabular-nums">
+                    {duelWonInRun
+                      ? "+150 şirinlik!"
+                      : `${Math.min(100, Math.round((hud.score / duelTarget.score) * 100))}%`}
+                  </strong>
+                </div>
+                <div className="wg-duel-track">
+                  <div
+                    className="wg-duel-fill"
+                    style={{
+                      width: `${Math.min(100, Math.round((hud.score / duelTarget.score) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
       {/* Live Event Callout Pill */}
       {hud.phase === "playing" && hud.lastEventLabel && (
-        <div className="wg-event-toast" role="status">
+        <div
+          className={`wg-event-toast${
+            hud.bossActive || hud.trainActive || hud.windDir !== 0 || duelTarget
+              ? " is-shifted"
+              : ""
+          }`}
+          role="status"
+        >
           <Sparkles size={14} />
           <span>{hud.lastEventLabel}</span>
         </div>
@@ -874,7 +1111,15 @@ export default function WinterCourierGame() {
 
             <button
               type="button"
-              className={`wg-drop-btn ${hud.reticleLocked ? "is-locked" : ""}`}
+              className={`wg-drop-btn${
+                hud.bossIncomingAttack
+                  ? " is-parry-ready"
+                  : hud.bossActive
+                    ? " is-boss-shot"
+                    : hud.reticleLocked
+                      ? " is-locked"
+                      : ""
+              }`}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 handleDropGift();
@@ -884,10 +1129,32 @@ export default function WinterCourierGame() {
                 handleDropGift();
               }}
             >
-              <Gift size={24} />
+              {hud.bossIncomingAttack ? (
+                <Zap size={24} />
+              ) : hud.bossActive ? (
+                <Snowflake size={24} />
+              ) : (
+                <Gift size={24} />
+              )}
               <div>
-                <strong>{hud.reticleLocked ? "HOZIR TAŞLANG!" : "Sovğa taşlaş"}</strong>
-                <small>Space / Tap</small>
+                <strong>
+                  {hud.bossIncomingAttack
+                    ? "QAYTARIB OTING! 2×"
+                    : hud.bossActive
+                      ? hud.reticleLocked
+                        ? "SOVĞA + ZARBA!"
+                        : "QOR TÖPI OTING!"
+                      : hud.reticleLocked
+                        ? "HOZIR TAŞLANG!"
+                        : "Sovğa taşlaş"}
+                </strong>
+                <small>
+                  {hud.bossIncomingAttack
+                    ? "Muz şarini qaytaring!"
+                    : hud.bossActive
+                      ? `Muz Ajdahosi (${hud.bossHp}/${hud.bossMaxHp} HP)`
+                      : "Space / Tap"}
+                </small>
               </div>
             </button>
           </div>
@@ -924,6 +1191,24 @@ export default function WinterCourierGame() {
               <strong>3% dan 20% gaça</strong> kurs promokodlarini qölga
               kiriting!
             </p>
+
+            {duelTarget && (
+              <div className="wg-duel-lobby-banner">
+                <span className="wg-duel-banner-ico">
+                  <Swords size={18} />
+                </span>
+                <div>
+                  <strong>
+                    Döst çellenji: {duelTarget.challenger} sizni duelga çaqirdi!
+                  </strong>
+                  <span>
+                    <strong>{duelTarget.score.toLocaleString("ru-RU")} ball</strong>{" "}
+                    natijasini yengsangiz parvoz içida <strong>+150 şirinlik</strong>{" "}
+                    bonus olasiz!
+                  </span>
+                </div>
+              </div>
+            )}
 
             <div className="wg-lobby-stats-grid">
               <div className="wg-lobby-stat is-gold-stat">
@@ -970,13 +1255,13 @@ export default function WinterCourierGame() {
               >
                 <span className="wg-info-card-head">
                   <span className="wg-info-icon-orb is-magnet">
-                    <Magnet size={16} />
+                    <Sparkles size={16} />
                   </span>
                   <span className="wg-info-step">01</span>
                 </span>
-                <strong>Magnit & Qalqon</strong>
+                <strong>Sirli Sandiq & +5s Soat</strong>
                 <span>
-                  Magnit şirinliklarni öziga tortadi, kristal esa qalqon tiklaydi.
+                  Gigant çana, Sekin vaqt, Şirinlik yomğiri va +5s oltin soatni tuting!
                 </span>
               </button>
 
@@ -992,9 +1277,9 @@ export default function WinterCourierGame() {
                   </span>
                   <span className="wg-info-step">02</span>
                 </span>
-                <strong>Oltin VIP uylar (2×)</strong>
+                <strong>Polar Express & Perfect 3×</strong>
                 <span>
-                  Oltin tomli VIP uylarga sovğa taşlab 2 barobar mukofot oling!
+                  Poyezd vagonlariga (+120) va uy markaziga aniq taşlab 3× ball oling!
                 </span>
               </button>
 
@@ -1006,13 +1291,13 @@ export default function WinterCourierGame() {
               >
                 <span className="wg-info-card-head">
                   <span className="wg-info-icon-orb is-turbo">
-                    <Flame size={16} />
+                    <Snowflake size={16} />
                   </span>
                   <span className="wg-info-step">03</span>
                 </span>
-                <strong>Super Turbo (Shift)</strong>
+                <strong>Muz Ajdahosi & Parry 2×</strong>
                 <span>
-                  100% tölganda Shift bosing: 2× ball va muz bulutlarini parçalang!
+                  Ajdaho otgan muz şarini Space bilan qaytarib 2× zarba bering!
                 </span>
               </button>
             </div>
@@ -1067,13 +1352,13 @@ export default function WinterCourierGame() {
               <button
                 type="button"
                 className="wg-secondary-cta wg-share-cta"
-                onClick={handleShareInvite}
+                onClick={() => handleShareInvite()}
               >
-                <Share2 size={15} className="wg-cta-ico" />
+                <Swords size={15} className="wg-cta-ico" />
                 <span>
                   {dailyRuns.shareBonusActive
-                    ? "Döstga ulaşiş"
-                    : "Döstga yuboriş (+1 uriniş)"}
+                    ? "Döstga çellenj yuboriş"
+                    : "Döstga çellenj (+1 uriniş)"}
                 </span>
               </button>
             </div>
@@ -1105,6 +1390,21 @@ export default function WinterCourierGame() {
             {runOutcome.firstRunWelcomeBonus > 0 && (
               <p className="wg-bonus-badge-line">
                 Birinçi parvoz bonusi: +{runOutcome.firstRunWelcomeBonus} şirinlik qöşildi!
+              </p>
+            )}
+
+            {runOutcome.bossDefeated && (
+              <p className="wg-end-special-banner is-boss">
+                <Snowflake size={15} /> QOR QIROLI YENGILDI! Jackpot bonusi (+300 şirinlik) qöşildi!
+              </p>
+            )}
+
+            {duelTarget && (
+              <p className={`wg-end-special-banner ${runOutcome.duelWon ? "is-duel-win" : "is-duel-try"}`}>
+                <Swords size={15} />{" "}
+                {runOutcome.duelWon
+                  ? `ĞALABA! ${duelTarget.challenger} rekordini (${duelTarget.score.toLocaleString("ru-RU")} ball) yengdingiz (+150 şirinlik)!`
+                  : `${duelTarget.challenger} çellenji (${duelTarget.score.toLocaleString("ru-RU")} ball) uçun yana ${(Math.max(1, duelTarget.score - runOutcome.score)).toLocaleString("ru-RU")} ball kerak!`}
               </p>
             )}
 
@@ -1198,13 +1498,13 @@ export default function WinterCourierGame() {
               <button
                 type="button"
                 className="wg-secondary-cta"
-                onClick={handleShareInvite}
+                onClick={() => handleShareInvite(runOutcome.score)}
               >
-                <Share2 size={15} />
+                <Swords size={15} />
                 <span>
                   {dailyRuns.shareBonusActive
-                    ? "Natijani ulaşiş"
-                    : "Döstga yuboriş (+1 uriniş +15)"}
+                    ? "Natijamni yeng! (Çellenj)"
+                    : "Çellenj yuboriş (+1 uriniş +15)"}
                 </span>
               </button>
 
@@ -1261,10 +1561,10 @@ export default function WinterCourierGame() {
               <button
                 type="button"
                 className="wg-copy-mini-btn"
-                onClick={handleShareInvite}
+                onClick={() => handleShareInvite()}
               >
                 <Share2 size={13} />{" "}
-                {dailyRuns.shareBonusActive ? "Ulaşiş" : "Döstga yuboriş (+1)"}
+                {dailyRuns.shareBonusActive ? "Çellenj ulaşiş" : "Çellenj yuboriş (+1)"}
               </button>
             </div>
 
@@ -1661,7 +1961,7 @@ export default function WinterCourierGame() {
                         <code>{c.code}</code>
                         <small>
                           -{c.discountPercent}% çegirma ·{" "}
-                          {c.usedAt ? "İşlatilgan" : `${c.expiresAt} gaça faol`}
+                          {c.usedAt ? "Işlatilgan" : `${c.expiresAt} gaça faol`}
                         </small>
                       </div>
                       {!c.usedAt && (

@@ -69,18 +69,22 @@ function buildPrepChecklist(course: CourseInfo) {
     {
       id: "trial",
       label: "Bepul kiruvçi sinov videosini tomoşa qiliş va format bilan tanişiş",
+      shortLabel: "Sinov videosini köriş",
     },
     {
       id: "env",
       label: `${course.title} uçun kerakli dastur va işçi muhitni tayyorlab qöyiş`,
+      shortLabel: "İşçi muhitni tayyorlaş",
     },
     {
       id: "schedule",
       label: "1-yanvardan haftasiga kamida 3–4 soatlik dars jadvalini belgilaş",
+      shortLabel: "Haftalik dars jadvali",
     },
     {
       id: "goal",
       label: "Kurs söngida erişmoqçi bölgan amaliy natija va loyihani yozib qöyiş",
+      shortLabel: "Asosiy maqsadni yoziş",
     },
   ];
 }
@@ -146,11 +150,11 @@ export default function PreOrderWaitingRoom({
       <div className="preorder-wr-header">
         <div className="preorder-wr-status-row">
           <span className="preorder-wr-kicker">
-            <CalendarClock size={14} /> 1-YANVAR START · PRE-ORDER KUTIŞ XONASI
+            <CalendarClock size={14} className="course-ico-float" /> 1-YANVAR START · PRE-ORDER KUTIŞ XONASI
           </span>
           {isUnlocked && (
             <span className="preorder-wr-confirmed-tag">
-              <ShieldCheck size={14} /> Joyingiz band qilingan · Umrbod kiriş faol
+              <ShieldCheck size={14} className="course-ico-shield" /> Joyingiz band qilingan · Umrbod kiriş faol
             </span>
           )}
         </div>
@@ -233,11 +237,12 @@ export default function PreOrderWaitingRoom({
                   onClick={() => toggleChecklistItem(item.id)}
                 >
                   {done ? (
-                    <CheckCircle2 size={17} className="preorder-check-icon" />
+                    <CheckCircle2 size={17} className="preorder-check-icon is-checked-ico" />
                   ) : (
                     <Circle size={17} className="preorder-check-icon" />
                   )}
-                  <span>{item.label}</span>
+                  <span className="preorder-check-full">{item.label}</span>
+                  <span className="preorder-check-short">{item.shortLabel}</span>
                 </button>
               );
             })}
@@ -276,7 +281,7 @@ export default function PreOrderWaitingRoom({
           href="/winter-game"
           className="header-login preorder-wr-action-btn is-game"
         >
-          <Gamepad2 size={16} />{" "}
+          <Gamepad2 size={16} className="course-ico-game" />{" "}
           {isUnlocked
             ? "Yangi Yil 3D öyinini öynaş"
             : "3D öyinda -20% gaça promokod yutiş"}

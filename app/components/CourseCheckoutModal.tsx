@@ -24,6 +24,10 @@ import {
 } from "lucide-react";
 import PaymentProviderLogo from "@/app/components/PaymentProviderLogo";
 import {
+  dispatchPaymentPushNotification,
+  requestPaymentPushPermission,
+} from "@/app/components/PaymentPushNotifier";
+import {
   CourseBundleRecord,
   CourseInfo,
   PaymentRecord,
@@ -264,6 +268,19 @@ export default function CourseCheckoutModal({
           const resolvedGiftCode =
             confirmRes.confirmedPayment?.generatedGiftCode ??
             confirmRes.generatedGiftVoucher?.code;
+          dispatchPaymentPushNotification({
+            orderId: createdOrder.id,
+            status: "confirmed",
+            courseId: createdOrder.courseId,
+            courseTitle: createdOrder.courseTitle,
+            amountText: createdOrder.amountText,
+            isGift: createdOrder.isGift,
+            generatedGiftCode: resolvedGiftCode,
+            note: decision.note || createdOrder.note,
+            ownerUid: createdOrder.ownerUid,
+            studentId: createdOrder.studentId,
+            bundleCourseIds: createdOrder.bundleCourseIds,
+          });
           setCreatedOrder((prev) =>
             prev
               ? {
@@ -276,6 +293,17 @@ export default function CourseCheckoutModal({
           );
         } else if (decision.status === "rejected") {
           rejectPaymentRecord(createdOrder.id, decision.note);
+          dispatchPaymentPushNotification({
+            orderId: createdOrder.id,
+            status: "rejected",
+            courseId: createdOrder.courseId,
+            courseTitle: createdOrder.courseTitle,
+            amountText: createdOrder.amountText,
+            note: decision.note || createdOrder.note,
+            ownerUid: createdOrder.ownerUid,
+            studentId: createdOrder.studentId,
+            bundleCourseIds: createdOrder.bundleCourseIds,
+          });
           setCreatedOrder((prev) =>
             prev
               ? {
@@ -556,6 +584,7 @@ export default function CourseCheckoutModal({
           : `${activeProvider.name} orqali 1 martalik xarid sörovi`,
     };
 
+    requestPaymentPushPermission();
     const records = addPaymentRecord(orderPayload);
     const created = records[0];
 
@@ -971,7 +1000,7 @@ export default function CourseCheckoutModal({
                     setErrorMsg("");
                   }}
                 >
-                  <Gift size={15} /> Sovğa sifatida (Vauçer)
+                  <Gift size={15} /> Sovğa (Vauçer)
                 </button>
               </div>
 
@@ -1097,7 +1126,7 @@ export default function CourseCheckoutModal({
                             handleApplyPromo();
                           }
                         }}
-                        placeholder="Promokod bormi? Masalan: LEVEL20"
+                        placeholder="Promokod (masalan: LEVEL20)"
                         maxLength={24}
                         disabled={Boolean(appliedPromo)}
                       />
@@ -1138,7 +1167,7 @@ export default function CourseCheckoutModal({
                             handleApplyReferral();
                           }
                         }}
-                        placeholder="Döstingiz referal kodi: LVL-..."
+                        placeholder="Referal kodi: LVL-..."
                         maxLength={24}
                         disabled={Boolean(appliedReferral)}
                       />
@@ -1340,7 +1369,7 @@ export default function CourseCheckoutModal({
 
                   <div className="enroll-form-grid">
                     <label className="enroll-field">
-                      <span>Ism va familiyangiz</span>
+                      <span>Ism va familiya</span>
                       <input
                         type="text"
                         value={studentName}
@@ -1351,7 +1380,7 @@ export default function CourseCheckoutModal({
                     </label>
 
                     <label className="enroll-field">
-                      <span>Telefon raqam yoki Telegram</span>
+                      <span>Telefon / Telegram</span>
                       <input
                         type="text"
                         value={studentContact}
@@ -1364,7 +1393,7 @@ export default function CourseCheckoutModal({
 
                   <div className="enroll-form-grid">
                     <label className="enroll-field">
-                      <span>Karta oxirgi 4 raqami (ixtiyoriy)</span>
+                      <span>Karta 4 raqami (ixtiyoriy)</span>
                       <input
                         type="text"
                         maxLength={8}
@@ -1375,12 +1404,12 @@ export default function CourseCheckoutModal({
                     </label>
 
                     <label className="enroll-field">
-                      <span>Qöşimça izoh (ixtiyoriy)</span>
+                      <span>Izoh (ixtiyoriy)</span>
                       <input
                         type="text"
                         value={checkoutNote}
                         onChange={(e) => setCheckoutNote(e.target.value)}
-                        placeholder={`Masalan: ${activeProvider.name} orqali tölov qildim`}
+                        placeholder={`${activeProvider.name} orqali tölov`}
                       />
                     </label>
                   </div>
@@ -1388,7 +1417,7 @@ export default function CourseCheckoutModal({
                   <div className="checkout-receipt-upload-box">
                     <div className="receipt-upload-head">
                       <div>
-                        <strong>Tölov çeki rasmini yuklaş (skrinşot)</strong>
+                        <strong>Tölov çeki (skrinşot)</strong>
                         <small>
                           Tölov qilgan çek rasmini yuklasangiz, Admin paneli va
                           Telegram botga darhol Tasdiqlaş / Rad etiş tugmalari
@@ -1397,7 +1426,7 @@ export default function CourseCheckoutModal({
                       </div>
                       {!receiptDataUrl && (
                         <label className="header-login receipt-upload-trigger">
-                          <ImagePlus size={15} /> Çek rasmini tanlaş
+                          <ImagePlus size={15} /> Çek yuklaş
                           <input
                             type="file"
                             accept="image/*"
@@ -1449,15 +1478,15 @@ export default function CourseCheckoutModal({
                       {submitting
                         ? "Yuborilmoqda..."
                         : purchaseMode === "gift"
-                          ? `Sovğa qiliş (${displayAmountText})`
-                          : `${activeProvider.name} bilan harid qiliş (${displayAmountText})`}
+                          ? `Sovğa qiliş · ${displayAmountText}`
+                          : `Harid qiliş · ${displayAmountText}`}
                     </button>
                     <button
                       type="button"
                       className="header-login"
                       onClick={onClose}
                     >
-                      Bekor qiliş
+                      Bekor
                     </button>
                   </div>
 
