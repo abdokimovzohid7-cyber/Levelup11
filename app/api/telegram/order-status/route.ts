@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  getTelegramConfig,
+  getTelegramPaymentConfig,
   isSafeOrderId,
   isValidTelegramRequestOrigin,
   pollTelegramDecisions,
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Yaroqsiz buyurtma ID." }, { status: 400 });
   }
 
-  const { botToken, chatId } = getTelegramConfig();
+  const { botToken, chatId } = getTelegramPaymentConfig();
   if (!botToken || !chatId) {
     return NextResponse.json({
       ok: true,
