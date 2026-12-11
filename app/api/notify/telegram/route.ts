@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getTelegramConfig,
+  getTelegramPaymentConfig,
   isSafeOrderId,
   isValidTelegramRequestOrigin,
 } from "@/lib/telegram-server";
@@ -174,6 +175,8 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const { botToken: paymentBotToken, chatId: paymentChatId } =
+    getTelegramPaymentConfig();
   const orderId = cleanText(body.orderId, 52);
   const studentName = cleanText(body.studentName, 100);
   const studentContact = cleanText(body.studentContact, 120);
@@ -211,7 +214,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!botToken || !chatId) {
+  if (!paymentBotToken || !paymentChatId) {
     return NextResponse.json({
       ok: true,
       delivered: false,
@@ -264,7 +267,7 @@ export async function POST(request: NextRequest) {
       const mimeType = `image/${match[1] === "jpg" ? "jpeg" : match[1]}`;
       const buffer = Buffer.from(match[2], "base64");
       const formData = new FormData();
-      formData.append("chat_id", chatId);
+      formData.append("chat_id", paymentChatId);
       formData.append("caption", captionLines.slice(0, 950));
       formData.append("reply_markup", JSON.stringify(replyMarkup));
       formData.append(
@@ -274,7 +277,7 @@ export async function POST(request: NextRequest) {
       );
 
       const tgRes = await fetch(
-        `https://api.telegram.org/bot${botToken}/sendPhoto`,
+        `https://api.telegram.org/bot${paymentBotToken}/sendPhoto`,
         {
           method: "POST",
           body: formData,
@@ -291,12 +294,12 @@ export async function POST(request: NextRequest) {
     }
 
     const tgRes = await fetch(
-      `https://api.telegram.org/bot${botToken}/sendMessage`,
+      `https://api.telegram.org/bot${paymentBotToken}/sendMessage`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          chat_id: chatId,
+          chat_id: paymentChatId,
           text: captionLines,
           reply_markup: replyMarkup,
         }),
