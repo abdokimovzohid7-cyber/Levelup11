@@ -22,7 +22,7 @@ function getAdminApp(): App {
   try {
     serviceAccount = JSON.parse(raw) as Record<string, unknown>;
   } catch {
-    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON notöğri JSON formatida.");
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON noto'g'ri JSON formatida.");
   }
 
   cachedApp = initializeApp(
@@ -40,11 +40,8 @@ function getAdminApp(): App {
 
 export function getServerFirestore() {
   const app = getAdminApp();
-  const databaseId =
-    process.env.FIREBASE_DATABASE_ID ||
-    firebaseConfig.firestoreDatabaseId ||
-    "(default)";
-  return databaseId && databaseId !== "(default)"
+  const databaseId = process.env.FIREBASE_DATABASE_ID || "(default)";
+  return databaseId !== "(default)"
     ? getFirestore(app, databaseId)
     : getFirestore(app);
 }
