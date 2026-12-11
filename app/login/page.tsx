@@ -226,23 +226,37 @@ function LoginContent() {
     setErrorMsg("");
     setIsNotFound(false);
     setIsSubmitting(true);
+    let stage = "Google akkauntiga ulanish";
     try {
       const fbUser = await signInWithGooglePopup();
+      stage = "Foydalanuvchi profilini Firestore bazasiga yozish";
       await upsertFirebaseUserProfile(fbUser);
+      stage = "Kurs ma'lumotlarini yuklash";
       await syncPublicCatalogFromFirestore();
       if (isGoogleAdminEmail(fbUser.email)) {
+        stage = "Admin ma'lumotlarini sinxronlash";
         try {
           await syncAllCatalogToFirestore();
-        } catch {
-          // Non-fatal if batch sync fails on login
+        } catch (syncError) {
+          console.error("Admin catalog sync failed:", syncError);
         }
         router.push("/admin");
       } else {
         router.push("/profile");
       }
     } catch (err) {
-      console.error("Google sign-in failed:", err);
-      setErrorMsg(googleAuthMessage(err));
+      console.error("Google sign-in failed at stage:", stage, err);
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: string }).code ?? "")
+          : "";
+      const detail =
+        err instanceof Error ? err.message : String(err);
+      setErrorMsg(
+        code
+          ? `${stage} bosqichida xato (${code}). ${detail}`
+          : `${stage} bosqichida xato. ${detail}`,
+      );
       setIsSubmitting(false);
     }
   };
