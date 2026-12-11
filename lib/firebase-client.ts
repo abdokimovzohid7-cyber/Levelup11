@@ -25,20 +25,15 @@ export const ADMIN_OWNER_EMAIL = "abdokimovzohid7@gmail.com";
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 function createFirestoreClient(): Firestore {
-  const databaseId = firebaseConfig.firestoreDatabaseId || undefined;
   if (typeof window === "undefined") {
-    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+    return getFirestore(app);
   }
   try {
-    return initializeFirestore(
-      app,
-      {
-        experimentalForceLongPolling: true,
-      },
-      databaseId,
-    );
+    return initializeFirestore(app, {
+      experimentalForceLongPolling: true,
+    });
   } catch {
-    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+    return getFirestore(app);
   }
 }
 
