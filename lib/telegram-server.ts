@@ -238,7 +238,7 @@ export async function processTelegramCallbackQuery(
 export async function pollTelegramDecisions(): Promise<
   Record<string, TelegramOrderDecision>
 > {
-  const { botToken, chatId } = getTelegramConfig();
+  const { botToken, chatId } = getTelegramPaymentConfig();
   const currentState = readState();
   if (!botToken || !chatId) {
     return currentState.decisions;
