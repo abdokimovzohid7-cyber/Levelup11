@@ -35,6 +35,18 @@ export function isValidTelegramRequestOrigin(request: NextRequest): boolean {
   return request.headers.get("x-requested-with") === "fetch";
 }
 
+export function getTelegramPaymentConfig(): {
+  botToken: string;
+  chatId: string;
+  webhookSecret: string;
+} {
+  return {
+    botToken: process.env.TELEGRAM_PAYMENT_BOT_TOKEN?.trim() ?? "",
+    chatId: process.env.TELEGRAM_PAYMENT_ADMIN_CHAT_ID?.trim() ?? "",
+    webhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? "",
+  };
+}
+
 export function getTelegramConfig(): {
   botToken: string;
   chatId: string;
@@ -121,7 +133,7 @@ function stripStatusFooter(text: string): string {
 export async function processTelegramCallbackQuery(
   callbackQuery: TelegramCallbackQuery,
 ): Promise<TelegramOrderDecision | null> {
-  const { botToken, chatId } = getTelegramConfig();
+  const { botToken, chatId } = getTelegramPaymentConfig();
   if (!botToken || !chatId || !callbackQuery?.id) return null;
 
   const senderId = String(callbackQuery.from?.id ?? "");
