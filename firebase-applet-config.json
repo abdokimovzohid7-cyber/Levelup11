@@ -1,12 +1,9 @@
 {
-  "projectId": "analog-legend-g4cnq",
-  "appId": "1:878543392711:web:da42c3e2ae8b6d076693e2",
-  "apiKey": "AIzaSyCgsb1ug1d3Dq9opiw4pLSO1qSvEbNPMU4",
-  "authDomain": "analog-legend-g4cnq.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-levelacademy-b0a0c900-6f25-455e-8159-6a89d32a4c4f",
-  "storageBucket": "analog-legend-g4cnq.firebasestorage.app",
-  "messagingSenderId": "878543392711",
-  "measurementId": "",
-  "oAuthClientId": "878543392711-dtaqvjj28os6ar86upfsep50u8fqftnl.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "projectId": "levelacademyuz",
+  "appId": "1:727487213675:web:84ede0e149d3b6bf15812e",
+  "apiKey": "AIzaSyAY8QLpAdlFWfgDVx0iCg494U38B1IHcOs",
+  "authDomain": "levelacademyuz.firebaseapp.com",
+  "storageBucket": "levelacademyuz.firebasestorage.app",
+  "messagingSenderId": "727487213675",
+  "measurementId": "G-FJJYTKR1EE"
 }
