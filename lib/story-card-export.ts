@@ -21,6 +21,7 @@ export interface StoryCardOptions {
   qrSeed: string;
   qrUrl?: string;
   characterImageUrl?: string;
+  avatarImageUrl?: string;
   fileName: string;
 }
 
@@ -134,6 +135,142 @@ export async function exportStoryCard9x16(
   ctx.beginPath();
   ctx.roundRect(42, 42, W - 84, H - 84, 54);
   ctx.stroke();
+
+  if (options.theme === "passport") {
+    // Redesigned personal passport story: cinematic 3D-inspired glass panels,
+    // student portrait, live stats and personal referral QR.
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "800 30px Manrope, sans-serif";
+    ctx.fillText("LEVEL ACADEMY · SHAXSIY PASPORT", W / 2, 125);
+
+    ctx.fillStyle = "rgba(9, 31, 65, 0.92)";
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(70, 175, 940, 1420, 52);
+    ctx.fill();
+    ctx.stroke();
+
+    const glow = ctx.createRadialGradient(500, 560, 40, 500, 560, 470);
+    glow.addColorStop(0, "rgba(34, 211, 238, 0.25)");
+    glow.addColorStop(1, "rgba(34, 211, 238, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(70, 175, 940, 1420);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 76px Manrope, sans-serif";
+    ctx.fillText("LEVEL", W / 2, 290);
+    ctx.fillStyle = "#fb7185";
+    ctx.font = "900 34px Manrope, sans-serif";
+    ctx.fillText("ACADEMY", W / 2, 340);
+
+    // Student avatar / initials medallion
+    const avatarX = 540;
+    const avatarY = 565;
+    const avatarR = 142;
+    const avatarRing = ctx.createLinearGradient(avatarX - avatarR, avatarY - avatarR, avatarX + avatarR, avatarY + avatarR);
+    avatarRing.addColorStop(0, "#22d3ee");
+    avatarRing.addColorStop(1, "#a855f7");
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarR + 14, 0, Math.PI * 2);
+    ctx.fillStyle = avatarRing;
+    ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarR, 0, Math.PI * 2);
+    ctx.clip();
+    if (options.avatarImageUrl) {
+      const avatar = new Image();
+      avatar.crossOrigin = "anonymous";
+      avatar.src = options.avatarImageUrl;
+      await new Promise<void>((resolve) => {
+        avatar.onload = () => resolve();
+        avatar.onerror = () => resolve();
+      });
+      if (avatar.complete && avatar.naturalWidth) {
+        ctx.drawImage(avatar, avatarX - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
+      } else {
+        ctx.fillStyle = "#102b51";
+        ctx.fillRect(avatarX - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
+      }
+    } else {
+      ctx.fillStyle = "#102b51";
+      ctx.fillRect(avatarX - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
+    }
+    ctx.restore();
+    if (!options.avatarImageUrl) {
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 104px Manrope, sans-serif";
+      ctx.fillText(options.initials.slice(0, 2).toUpperCase(), avatarX, avatarY + 34);
+    }
+
+    ctx.fillStyle = "#22d3ee";
+    ctx.font = "900 34px Manrope, sans-serif";
+    ctx.fillText(options.badgeText, W / 2, 790);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 58px Manrope, sans-serif";
+    ctx.fillText(options.studentName.slice(0, 25), W / 2, 885);
+    ctx.fillStyle = "#fde68a";
+    ctx.font = "800 42px Manrope, sans-serif";
+    ctx.fillText(options.headline.slice(0, 36), W / 2, 955);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "600 26px Manrope, sans-serif";
+    ctx.fillText(options.subheadline.slice(0, 58), W / 2, 1010);
+
+    const stats = options.stats.slice(0, 4);
+    stats.forEach((st, idx) => {
+      const x = 125 + (idx % 2) * 430;
+      const y = 1080 + Math.floor(idx / 2) * 155;
+      ctx.fillStyle = "rgba(11, 43, 77, 0.96)";
+      ctx.strokeStyle = idx % 2 ? "#a855f7" : "#22d3ee";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(x, y, 400, 125, 28);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#7dd3fc";
+      ctx.font = "800 24px Manrope, sans-serif";
+      ctx.fillText(st.label.toUpperCase().slice(0, 18), x + 28, y + 43);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 42px Manrope, sans-serif";
+      ctx.fillText(st.value.slice(0, 18), x + 28, y + 92);
+    });
+
+    const qrTargetUrl = options.qrUrl || `https://t.me/${TELEGRAM_BOT_USERNAME}`;
+    const qrDataUrl = await QRCode.toDataURL(qrTargetUrl, {
+      errorCorrectionLevel: "H",
+      margin: 2,
+      width: 360,
+      color: { dark: "#061326", light: "#FFFFFF" },
+    });
+    const qrImage = new Image();
+    qrImage.src = qrDataUrl;
+    await new Promise<void>((resolve, reject) => {
+      qrImage.onload = () => resolve();
+      qrImage.onerror = () => reject(new Error("Passport QR image failed to load"));
+    });
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.roundRect(440, 1415, 200, 200, 24);
+    ctx.fill();
+    ctx.drawImage(qrImage, 455, 1430, 170, 170);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "800 24px Manrope, sans-serif";
+    ctx.fillText("SHAXSIY REFERAL QR", 540, 1655);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 25px Manrope, sans-serif";
+    ctx.fillText("Do‘stingizni taklif qiling · 3% chegirma", W / 2, 1720);
+
+    const passportDataUrl = canvas.toDataURL("image/png");
+    const passportAnchor = document.createElement("a");
+    passportAnchor.href = passportDataUrl;
+    passportAnchor.download = options.fileName;
+    passportAnchor.click();
+    return { shared: false };
+  }
 
   if (options.theme === "female") {
     ctx.textAlign = "center";
