@@ -208,41 +208,23 @@ function stripStatusFooter(text: string): string {
 }
 
 function buildBotWelcomeKeyboard(
-  baseUrl: string,
+  _baseUrl: string,
   refCode?: string,
   duoCode?: string,
 ) {
-  const safeBase = baseUrl.replace(/\/+$/, "");
+  const siteBase = "https://level-academy-95xa.onrender.com";
   const querySuffix = refCode
     ? `?ref=${encodeURIComponent(refCode)}`
     : duoCode
       ? `?duo=${encodeURIComponent(duoCode)}`
       : "";
-  const siteUrl = `${safeBase}/${querySuffix}`;
-  const shareText = encodeURIComponent(
-    "LEVEL Academy — zamonaviy onlayn kurslar. Mening havolam orqali platformaga qo‘shiling!",
-  );
-  const shareBotUrl = `https://t.me/share/url?url=${encodeURIComponent(
-    `https://t.me/${getTelegramConfig().botUsername}`,
-  )}&text=${shareText}`;
+  const siteUrl = `${siteBase}/${querySuffix}`;
 
   return {
     inline_keyboard: [
       [{ text: "🌐 Saytga kirish", url: siteUrl }],
-      [
-        { text: "👥 Referal", callback_data: "bot_referral" },
-        { text: "🎁 Bonuslarim", callback_data: "bot_bonus" },
-      ],
-      [
-        { text: "📚 Kurslar", callback_data: "bot_courses" },
-        { text: "🏆 Top 10", url: `${safeBase}/leaderboard` },
-      ],
-      [
-        { text: "📖 Qo‘llanma", callback_data: "bot_guide" },
-        { text: "⚙️ Sozlamalar", callback_data: "bot_settings" },
-      ],
-      [{ text: "🆘 Yordam", callback_data: "bot_help" }],
-      [{ text: "📤 Do‘stlarga ulashish", url: shareBotUrl }],
+      [{ text: "👥 Referal", callback_data: "bot_referral" }],
+      [{ text: "🆘 Yordam", url: "https://t.me/Zoxidbe" }],
     ],
   };
 }
@@ -530,34 +512,29 @@ export async function processTelegramBotMenuCallback(
     await answerCallback(
       botToken,
       callbackQuery.id,
-      "🎁 10% çegirma + 25 000 söm bonus!",
+      "🎁 300 konfet · 3% chegirma · 25 000 so‘m bonus",
     );
     await sendTelegramMenuSection(
       chatId,
       [
-        "🎁 REFERAL DASTURI · 10% ÇEGIRMA + 25 000 SÖM",
+        "🎁 LEVEL ACADEMY REFERAL DASTURI",
         "",
-        "• Döstingizga: birinçi kurs xaridida 10% çegirma",
-        "• Sizga: har bir tasdiqlangan döst xaridi uçun +25 000 söm pul bonusi",
-        "• 3 nafar döst uçun: maxsus «LEVEL Elçisi» holografik ramkasi!",
+        "👥 Do‘stingizni shaxsiy referal havolangiz orqali taklif qiling:",
+        "🍬 Taklif muvaffaqiyatli ro‘yxatdan o‘tganda sizga 300 ta konfet beriladi.",
+        "🎟 Do‘stingizga birinchi kurs xaridi uchun 3% bir martalik chegirma beriladi.",
+        "💰 Do‘stingiz kurs xarid qilib, to‘lovi tasdiqlansa, sizga 25 000 so‘m bonus qo‘shiladi.",
         "",
-        `Profilingizdan şaxsiy havolangizni oling yoki @${botUsername} botini döstlarga yuboring:`,
+        "Shaxsiy havolangizni olish va referal natijalarini ko‘rish uchun sayt profilingizni oching.",
       ].join("\n"),
       {
         inline_keyboard: [
           [
             {
-              text: "🔗 Referal havolamni oliş",
-              url: `${safeBase}/profile?tab=passport`,
+              text: "🔗 Referal havolamni olish",
+              url: `https://level-academy-95xa.onrender.com/profile?tab=passport`,
             },
           ],
-          [
-            {
-              text: "🏆 Top taklifçilar reytingi",
-              url: `${safeBase}/leaderboard`,
-            },
-          ],
-          [{ text: "⬅️ Boş menyu", callback_data: "bot_menu" }],
+          [{ text: "⬅️ Asosiy menyu", callback_data: "bot_menu" }],
         ],
       },
     );
@@ -661,16 +638,10 @@ export async function processTelegramBotMenuCallback(
     await answerCallback(botToken, callbackQuery.id, "🆘 Yordam");
     await sendTelegramMenuSection(
       chatId,
-      [
-        "🆘 YORDAM",
-        "",
-        "Platformadan foydalanish, kurslar yoki to‘lov bo‘yicha savolingiz bo‘lsa, saytga o‘ting va yordam bo‘limidan murojaat qoldiring.",
-        "",
-        "Xabaringizni aniq yozing — murojaatingizni ko‘rib chiqish osonroq bo‘ladi.",
-      ].join("\\n"),
+      "Savollaringiz bo‘lsa, Telegram orqali bevosita yordam xizmatiga yozing: @Zoxidbe",
       {
         inline_keyboard: [
-          [{ text: "🌐 LEVEL Academy saytiga o‘tish", url: safeBase }],
+          [{ text: "💬 @Zoxidbe ga yozish", url: "https://t.me/Zoxidbe" }],
           [{ text: "⬅️ Asosiy menyu", callback_data: "bot_menu" }],
         ],
       },
