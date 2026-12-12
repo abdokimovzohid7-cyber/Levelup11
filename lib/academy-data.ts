@@ -358,7 +358,7 @@ export interface ReferralRecord {
   updatedAt: string;
 }
 
-export const REFERRAL_DISCOUNT_PERCENT = 10;
+export const REFERRAL_DISCOUNT_PERCENT = 3;
 export const REFERRAL_BONUS_SOM = 25000;
 
 export type BadgeId =
@@ -1840,7 +1840,7 @@ export function registerPortalAccount(input: {
     type: "system",
     title: "LEVEL Academy hisobingiz tayyor!",
     message: validReferredBy
-      ? `Xuş kelibsiz, ${cleanName}! Referal kod (${validReferredBy}) biriktirildi — birinçi xaridingizda 10% çegirma oling.`
+      ? `Xuş kelibsiz, ${cleanName}! Referal kod (${validReferredBy}) biriktirildi — birinçi kurs xaridingizda 3% bir martalik chegirma oling.`
       : `Xuş kelibsiz, ${cleanName}! Bepul darslarni köriş va kurslarga yoziliş uçun kabinetingizdan foydalaning.`,
     href: "/profile",
   });
@@ -3154,6 +3154,12 @@ export function evaluateReferralDiscount(
       error: `“${clean}” referal kodi topilmadi.`,
     };
   }
+  if (currentUser && (currentUser.purchasedCourseIds?.length ?? 0) > 0) {
+    return {
+      ok: false,
+      error: "3% referal chegirmasi faqat birinchi kurs xaridida, bir marta qo‘llanadi.",
+    };
+  }
   if (
     currentUser &&
     ((currentUser.id && candidateRecord.ownerUid === currentUser.id) ||
@@ -3166,10 +3172,7 @@ export function evaluateReferralDiscount(
     };
   }
 
-  const pct = Math.max(
-    5,
-    Math.min(30, Math.round(candidateRecord.discountPercent || REFERRAL_DISCOUNT_PERCENT)),
-  );
+  const pct = REFERRAL_DISCOUNT_PERCENT;
   const baseVal = parsePriceValue(basePriceText);
   const savingsVal = Math.round((baseVal * pct) / 100);
   const finalVal = Math.max(0, baseVal - savingsVal);
