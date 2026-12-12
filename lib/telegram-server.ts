@@ -77,11 +77,16 @@ export function getTelegramConfig(): {
   botUsername: string;
 } {
   return {
-    botToken: process.env.TELEGRAM_BOT_TOKEN?.trim() ?? "",
+    botToken:
+      process.env.TELEGRAM_WEBAPP_BOT_TOKEN?.trim() ||
+      process.env.TELEGRAM_BOT_TOKEN?.trim() ||
+      "",
     chatId: process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() ?? "",
     webhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? "",
     botUsername: (
-      process.env.TELEGRAM_BOT_USERNAME?.trim() || "level_course_bot"
+      process.env.TELEGRAM_WEBAPP_BOT_USERNAME?.trim() ||
+      process.env.TELEGRAM_BOT_USERNAME?.trim() ||
+      "level_course_bot"
     ).replace(/^@/, ""),
   };
 }
@@ -207,44 +212,37 @@ function buildBotWelcomeKeyboard(
   refCode?: string,
   duoCode?: string,
 ) {
-  const safeBase = baseUrl.replace(/\/+$/, "");
+  const safeBase = baseUrl.replace(/\\/+$/, "");
   const querySuffix = refCode
     ? `?ref=${encodeURIComponent(refCode)}`
     : duoCode
       ? `?duo=${encodeURIComponent(duoCode)}`
       : "";
-
   const siteUrl = `${safeBase}/${querySuffix}`;
-  const registerUrl = refCode
-    ? `${safeBase}/register?ref=${encodeURIComponent(refCode)}`
-    : `${safeBase}/register`;
-  const passportUrl = `${safeBase}/profile?tab=passport`;
-  const leaderboardUrl = `${safeBase}/leaderboard`;
   const shareText = encodeURIComponent(
-    "LEVEL Academy — Kompyuter, AI va Ingliz tili zamonaviy kurslari! Mening havolam orqali kiring va birinçi kursga 10% çegirma oling:",
+    "LEVEL Academy — zamonaviy onlayn kurslar. Mening havolam orqali platformaga qo‘shiling!",
   );
   const shareBotUrl = `https://t.me/share/url?url=${encodeURIComponent(
-    refCode
-      ? `https://t.me/${getTelegramConfig().botUsername}?start=ref_${refCode}`
-      : `https://t.me/${getTelegramConfig().botUsername}`,
+    `https://t.me/${getTelegramConfig().botUsername}`,
   )}&text=${shareText}`;
 
   return {
     inline_keyboard: [
-      [{ text: "🌐 Saytga kiriş · LEVEL Academy", url: siteUrl }],
+      [{ text: "🌐 Saytga kirish", url: siteUrl }],
       [
-        { text: "📚 Kurslar röyxati", callback_data: "bot_courses" },
-        { text: "🎁 Referal · +25 000 söm", callback_data: "bot_referral" },
+        { text: "👥 Referal", callback_data: "bot_referral" },
+        { text: "🎁 Bonuslarim", callback_data: "bot_bonus" },
       ],
       [
-        { text: "👥 Döst bilan Duo (-20%)", callback_data: "bot_duo" },
-        { text: "🪪 Pasport & 3D Öyin", url: passportUrl },
+        { text: "📚 Kurslar", callback_data: "bot_courses" },
+        { text: "🏆 Top 10", url: `${safeBase}/leaderboard` },
       ],
       [
-        { text: "🏆 Reyting va Jamoalar", url: leaderboardUrl },
-        { text: "🚀 Röyxatdan ötiş (-10%)", url: registerUrl },
+        { text: "📖 Qo‘llanma", callback_data: "bot_guide" },
+        { text: "⚙️ Sozlamalar", callback_data: "bot_settings" },
       ],
-      [{ text: "📤 Döstlarga ulaşiş", url: shareBotUrl }],
+      [{ text: "🆘 Yordam", callback_data: "bot_help" }],
+      [{ text: "📤 Do‘stlarga ulashish", url: shareBotUrl }],
     ],
   };
 }
@@ -254,34 +252,32 @@ function buildWelcomeCaption(
   refCode?: string,
   duoCode?: string,
 ): string {
-  const cleanName = firstName.replace(/[<>&]/g, "").slice(0, 48) || "Döstim";
+  const cleanName = firstName.replace(/[<>&]/g, "").slice(0, 48) || "do‘stimiz";
   const lines = [
-    `👋 Assalomu alaykum, ${cleanName}!`,
-    "🚀 LEVEL Academy rasmiy botiga xuş kelibsiz!",
+    `👋 Salom, ${cleanName}!`,
+    "🎓 LEVEL Academy rasmiy botiga xush kelibsiz!",
     "",
-    "Bu yerda zamonaviy kasblarni 1 martalik tölov bilan umrbod örganasiz:",
-    "💻 Kompyuter savodxonligi (+ Office kursi BEPUL)",
-    "🤖 Sun’iy Intellekt (AI) va Prompt Muhandisligi",
-    "🇬🇧 Ingliz tili va Amaliy Mini-Trenajyorlar",
-    "🎓 Rasmiy raqamli sertifikat + 3D LEVEL Pasport",
-    "",
-    "💰 Referal bonusi: Döstingizga -10% çegirma, sizga har bir xarid uçun +25 000 söm!",
+    "Bu bot orqali platformamizning asosiy imkoniyatlaridan foydalanishingiz mumkin:",
+    "💻 Onlayn kurslar va amaliy darslar",
+    "🏅 O‘quv natijalari va sertifikatlar",
+    "🎁 Referal dasturi va bonuslar",
+    "🏆 Reyting va boshqa imkoniyatlar",
   ];
 
   if (refCode) {
     lines.push(
       "",
-      `🎁 Sizga ${refCode} referal kodi biriktirildi — birinçi kursga 10% çegirma tayyor!`,
+      `🎉 Sizga ${refCode} referal kodi biriktirildi. Saytga kirib taklifdan foydalaning!`,
     );
   } else if (duoCode) {
     lines.push(
       "",
-      `👥 Sizga ${duoCode} Duo taklifi keldi — döstingiz bilan birga -20% çegirma bilan öqing!`,
+      `👥 Sizga ${duoCode} Duo taklifi yuborildi. Batafsil ma’lumotni saytda ko‘ring.`,
     );
   }
 
-  lines.push("", "👇 Quyidagi tugmalardan birini tanlang:");
-  return lines.join("\n").slice(0, 1000);
+  lines.push("", "👇 Kerakli bo‘limni tanlang:");
+  return lines.join("\\n").slice(0, 1000);
 }
 
 export async function sendTelegramWelcomePhoto(
@@ -589,6 +585,93 @@ export async function processTelegramBotMenuCallback(
             },
           ],
           [{ text: "⬅️ Boş menyu", callback_data: "bot_menu" }],
+        ],
+      },
+    );
+    return true;
+  }
+
+  if (data === "bot_bonus") {
+    await answerCallback(botToken, callbackQuery.id, "🎁 Bonuslar bo‘limi");
+    await sendTelegramMenuSection(
+      chatId,
+      [
+        "🎁 BONUSLARIM",
+        "",
+        "Referal havolangiz orqali do‘stlaringizni taklif qiling.",
+        "Do‘stingiz kurs xaridini tasdiqlagach, hisobingizga tegishli bonus yoziladi.",
+        "",
+        "Bonuslaringiz va takliflaringiz holatini shaxsiy profilingizda tekshiring.",
+      ].join("\\n"),
+      {
+        inline_keyboard: [
+          [{ text: "👤 Profilimni ochish", url: `${safeBase}/profile` }],
+          [{ text: "👥 Referal dasturi", callback_data: "bot_referral" }],
+          [{ text: "⬅️ Asosiy menyu", callback_data: "bot_menu" }],
+        ],
+      },
+    );
+    return true;
+  }
+
+  if (data === "bot_guide") {
+    await answerCallback(botToken, callbackQuery.id, "📖 Qo‘llanma");
+    await sendTelegramMenuSection(
+      chatId,
+      [
+        "📖 LEVEL Academy — qisqa qo‘llanma",
+        "",
+        "1. «Saytga kirish» tugmasi orqali platformani oching.",
+        "2. Ro‘yxatdan o‘ting yoki hisobingizga kiring.",
+        "3. Kerakli kursni tanlab, darslarni boshlang.",
+        "4. Referal bo‘limidan do‘stlaringizni taklif qiling.",
+        "",
+        "Kurslar, natijalar va sertifikatlar shaxsiy kabinetingizda jamlangan.",
+      ].join("\\n"),
+      {
+        inline_keyboard: [
+          [{ text: "🌐 Platformani ochish", url: safeBase }],
+          [{ text: "⬅️ Asosiy menyu", callback_data: "bot_menu" }],
+        ],
+      },
+    );
+    return true;
+  }
+
+  if (data === "bot_settings") {
+    await answerCallback(botToken, callbackQuery.id, "⚙️ Sozlamalar");
+    await sendTelegramMenuSection(
+      chatId,
+      [
+        "⚙️ SOZLAMALAR",
+        "",
+        "Hisobingiz va shaxsiy ma’lumotlaringizni LEVEL Academy platformasidagi profilingiz orqali boshqarishingiz mumkin.",
+      ].join("\\n"),
+      {
+        inline_keyboard: [
+          [{ text: "👤 Profil va sozlamalar", url: `${safeBase}/profile` }],
+          [{ text: "⬅️ Asosiy menyu", callback_data: "bot_menu" }],
+        ],
+      },
+    );
+    return true;
+  }
+
+  if (data === "bot_help") {
+    await answerCallback(botToken, callbackQuery.id, "🆘 Yordam");
+    await sendTelegramMenuSection(
+      chatId,
+      [
+        "🆘 YORDAM",
+        "",
+        "Platformadan foydalanish, kurslar yoki to‘lov bo‘yicha savolingiz bo‘lsa, saytga o‘ting va yordam bo‘limidan murojaat qoldiring.",
+        "",
+        "Xabaringizni aniq yozing — murojaatingizni ko‘rib chiqish osonroq bo‘ladi.",
+      ].join("\\n"),
+      {
+        inline_keyboard: [
+          [{ text: "🌐 LEVEL Academy saytiga o‘tish", url: safeBase }],
+          [{ text: "⬅️ Asosiy menyu", callback_data: "bot_menu" }],
         ],
       },
     );
