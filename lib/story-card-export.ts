@@ -1,6 +1,7 @@
 "use client";
 
 import { TELEGRAM_BOT_USERNAME } from "@/lib/viral-sharing";
+import QRCode from "qrcode";
 
 export interface StoryCardStat {
   label: string;
@@ -18,43 +19,10 @@ export interface StoryCardOptions {
   stats: StoryCardStat[];
   footerNote: string;
   qrSeed: string;
+  qrUrl: string;
   fileName: string;
 }
 
-function buildQrGrid(seed: string): boolean[][] {
-  const size = 11;
-  const grid: boolean[][] = Array.from({ length: size }, () =>
-    Array(size).fill(false),
-  );
-  const drawFinder = (r0: number, c0: number) => {
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) {
-        grid[r0 + r][c0 + c] =
-          r === 0 || r === 2 || c === 0 || c === 2 || (r === 1 && c === 1);
-      }
-    }
-  };
-  drawFinder(0, 0);
-  drawFinder(0, size - 3);
-  drawFinder(size - 3, 0);
-
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
-  }
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const inCorner =
-        (r < 3 && c < 3) ||
-        (r < 3 && c >= size - 3) ||
-        (r >= size - 3 && c < 3);
-      if (inCorner) continue;
-      h = Math.imul(h ^ (r * 37 + c * 19), 2654435761);
-      grid[r][c] = ((h >>> 11) & 1) === 1;
-    }
-  }
-  return grid;
-}
 
 function wrapTextLines(
   ctx: CanvasRenderingContext2D,
@@ -281,22 +249,25 @@ export async function exportStoryCard9x16(
   ctx.fill();
   ctx.stroke();
 
-  const qrGrid = buildQrGrid(options.qrSeed);
-  const cell = 14;
-  const qrSize = qrGrid.length * cell;
-  const qrX = 136;
-  const qrY = ctaY + (240 - qrSize) / 2;
+  const qrDataUrl = await QRCode.toDataURL(options.qrUrl, {
+    errorCorrectionLevel: "H",
+    margin: 2,
+    width: 360,
+    color: { dark: "#061326", light: "#FFFFFF" },
+  });
+  const qrImage = new Image();
+  qrImage.src = qrDataUrl;
+  await new Promise<void>((resolve, reject) => {
+    qrImage.onload = () => resolve();
+    qrImage.onerror = () => reject(new Error("Story QR image failed to load"));
+  });
+  const qrX = 122;
+  const qrY = ctaY + 45;
   ctx.fillStyle = "#ffffff";
   ctx.beginPath();
-  ctx.roundRect(qrX - 14, qrY - 14, qrSize + 28, qrSize + 28, 18);
+  ctx.roundRect(qrX - 14, qrY - 14, 172, 172, 18);
   ctx.fill();
-
-  ctx.fillStyle = "#061326";
-  qrGrid.forEach((row, r) => {
-    row.forEach((on, c) => {
-      if (on) ctx.fillRect(qrX + c * cell, qrY + r * cell, cell - 1, cell - 1);
-    });
-  });
+  ctx.drawImage(qrImage, qrX, qrY, 144, 144);
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#7dd3fc";
@@ -312,7 +283,7 @@ export async function exportStoryCard9x16(
 
   ctx.fillStyle = "#94a3b8";
   ctx.font = "600 24px Manrope, sans-serif";
-  ctx.fillText("10% çegirma + 25 000 söm referal bonusi", 346, ctaY + 214);
+  ctx.fillText("3% chegirma · 25 000 so‘m referal bonusi", 346, ctaY + 214);
 
   // Try native file share on mobile (Instagram/Telegram Stories), else PNG download
   const blob: Blob | null = await new Promise((resolve) =>
