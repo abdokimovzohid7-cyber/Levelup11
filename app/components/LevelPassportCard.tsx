@@ -320,11 +320,11 @@ export default function LevelPassportCard({
     }
   };
 
-  const handleDownloadStory9x16 = async () => {
+  const handleDownloadStory9x16 = async (storyTheme: "passport" | "female" = "passport") => {
     setExportingStory(true);
     try {
       await exportStoryCard9x16({
-        theme: "passport",
+        theme: storyTheme,
         kicker: `${rarityLabel} · PASPORT`,
         headline: `${level}-Daraja · ${titleLabel}`,
         subheadline: `LEVEL Academy rasmiy öquvçi pasporti (${serial})`,
@@ -345,6 +345,7 @@ export default function LevelPassportCard({
           : "Sen ham LEVEL Academyga qöşil!",
         qrSeed: referralCode ? `ref:${referralCode}` : serial,
         qrUrl: referralUrl,
+        characterImageUrl: storyTheme === "female" ? "/level-academy-female-character.svg" : undefined,
         fileName: `level-story-passport-${serial.toLowerCase()}.png`,
       });
     } finally {
@@ -379,11 +380,20 @@ export default function LevelPassportCard({
           <button
             type="button"
             className="header-login passport-mini-btn is-story-btn"
-            onClick={handleDownloadStory9x16}
+            onClick={() => handleDownloadStory9x16("passport")}
             disabled={exportingStory}
           >
             <Smartphone size={14} />{" "}
-            {exportingStory ? "Stories..." : "Stories (9:16)"}
+            {exportingStory ? "Stories..." : "Stories (o‘g‘il)"}
+          </button>
+          <button
+            type="button"
+            className="header-login passport-mini-btn is-story-btn"
+            onClick={() => handleDownloadStory9x16("female")}
+            disabled={exportingStory}
+          >
+            <Smartphone size={14} />{" "}
+            {exportingStory ? "Stories..." : "Stories (qiz)"}
           </button>
           <a
             href={telegramShareHref}
