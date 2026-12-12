@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import {
   Award,
   BookOpen,
@@ -58,39 +59,6 @@ function buildSerialCode(seed: string): string {
   return `LVL-26-${code}`;
 }
 
-function buildQrMatrix(seed: string): boolean[][] {
-  const size = 9;
-  const grid: boolean[][] = Array.from({ length: size }, () =>
-    Array(size).fill(false),
-  );
-  // Corner finder accents
-  const markCorner = (r0: number, c0: number) => {
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) {
-        grid[r0 + r][c0 + c] =
-          r === 0 || r === 2 || c === 0 || c === 2 || (r === 1 && c === 1);
-      }
-    }
-  };
-  markCorner(0, 0);
-  markCorner(0, size - 3);
-  markCorner(size - 3, 0);
-
-  let h = 1337;
-  for (let i = 0; i < seed.length; i++) {
-    h = Math.imul(h ^ seed.charCodeAt(i), 2654435761);
-  }
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const inCorner =
-        (r < 3 && c < 3) || (r < 3 && c >= size - 3) || (r >= size - 3 && c < 3);
-      if (inCorner) continue;
-      h = Math.imul(h ^ (r * 31 + c * 17), 1597334677);
-      grid[r][c] = ((h >>> 12) & 1) === 1;
-    }
-  }
-  return grid;
-}
 
 export default function LevelPassportCard({
   studentName,
@@ -114,12 +82,31 @@ export default function LevelPassportCard({
   const [sharedOk, setSharedOk] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [exportingStory, setExportingStory] = useState(false);
+  const [referralQrDataUrl, setReferralQrDataUrl] = useState("");
 
   const serial = useMemo(
     () => buildSerialCode(`${memberId}:${studentName}`),
     [memberId, studentName],
   );
-  const qrMatrix = useMemo(() => buildQrMatrix(serial), [serial]);
+  const referralUrl = useMemo(
+    () => buildTelegramBotRefUrl(referralCode ?? ""),
+    [referralCode],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    QRCode.toDataURL(referralUrl, {
+      errorCorrectionLevel: "H",
+      margin: 2,
+      width: 320,
+      color: { dark: "#061426", light: "#FFFFFF" },
+    }).then((dataUrl) => {
+      if (!cancelled) setReferralQrDataUrl(dataUrl);
+    }).catch(() => {
+      if (!cancelled) setReferralQrDataUrl("");
+    });
+    return () => { cancelled = true; };
+  }, [referralUrl]);
   const titleLabel = getTitleLabel(equippedTitle);
   const rarityLabel =
     level >= 7
@@ -277,20 +264,22 @@ export default function LevelPassportCard({
         ctx.fillText(st.v, sx + 18, sy + 88);
       });
 
-      // QR matrix bottom right
-      const qrX = 892;
-      const qrY = 408;
-      const cell = 13;
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.roundRect(qrX - 10, qrY - 10, 9 * cell + 20, 9 * cell + 20, 14);
-      ctx.fill();
-      ctx.fillStyle = "#081426";
-      qrMatrix.forEach((row, r) => {
-        row.forEach((on, c) => {
-          if (on) ctx.fillRect(qrX + c * cell, qrY + r * cell, cell - 1, cell - 1);
+      // Real QR code: opens this student's personal Telegram referral link.
+      if (referralQrDataUrl) {
+        const qrImage = new Image();
+        qrImage.src = referralQrDataUrl;
+        await new Promise<void>((resolve, reject) => {
+          qrImage.onload = () => resolve();
+          qrImage.onerror = () => reject(new Error("QR code image failed to load"));
         });
-      });
+        const qrX = 884;
+        const qrY = 398;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.roundRect(qrX - 12, qrY - 12, 156, 156, 16);
+        ctx.fill();
+        ctx.drawImage(qrImage, qrX, qrY, 132, 132);
+      }
 
       // Footer
       ctx.fillStyle = "#94a3b8";
@@ -312,8 +301,8 @@ export default function LevelPassportCard({
   };
 
   const handleSharePassport = async () => {
-    const botLink = buildTelegramBotRefUrl(referralCode ?? "");
-    const summary = `LEVEL Academy Pasportim (${serial}) — ${studentName} · ${level}-Daraja (${titleLabel}) · ${xp.toLocaleString("ru-RU")} XP · 3D Öyin rekordi: ${winterBestScore.toLocaleString("ru-RU")} ball! 10% çegirma bilan qöşiling: ${botLink}`;
+    const botLink = referralUrl;
+    const summary = `LEVEL Academy Pasportim (${serial}) — ${studentName} · ${level}-Daraja (${titleLabel}) · ${xp.toLocaleString("ru-RU")} XP · 3D Öyin rekordi: ${winterBestScore.toLocaleString("ru-RU")} ball! 3% bir martalik chegirma bilan qo‘shiling: ${botLink}`;
     try {
       if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
         await navigator.share({
@@ -497,15 +486,20 @@ export default function LevelPassportCard({
               </div>
             </div>
 
-            <div className="holo-passport-qr" aria-label={`Pasport QR: ${serial}`}>
-              <svg viewBox="0 0 9 9" shapeRendering="crispEdges">
-                {qrMatrix.map((row, r) =>
-                  row.map((on, c) =>
-                    on ? <rect key={`${r}-${c}`} x={c} y={r} width="1" height="1" /> : null,
-                  ),
-                )}
-              </svg>
-            </div>
+            <a
+              className="holo-passport-qr"
+              href={referralUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Shaxsiy Telegram referal QR kodi"
+              title="QR kodni skanerlang — referal havolasi ochiladi"
+            >
+              {referralQrDataUrl ? (
+                <img src={referralQrDataUrl} alt="Shaxsiy referal QR kodi" />
+              ) : (
+                <span className="text-[9px] text-slate-500">QR...</span>
+              )}
+            </a>
           </div>
         </div>
       </div>
