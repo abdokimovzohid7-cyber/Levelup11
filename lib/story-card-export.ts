@@ -9,7 +9,7 @@ export interface StoryCardStat {
 }
 
 export interface StoryCardOptions {
-  theme: "passport" | "trainer" | "rank";
+  theme: "passport" | "trainer" | "rank" | "female";
   kicker: string;
   headline: string;
   subheadline: string;
@@ -20,6 +20,7 @@ export interface StoryCardOptions {
   footerNote: string;
   qrSeed: string;
   qrUrl?: string;
+  characterImageUrl?: string;
   fileName: string;
 }
 
@@ -133,6 +134,109 @@ export async function exportStoryCard9x16(
   ctx.beginPath();
   ctx.roundRect(42, 42, W - 84, H - 84, 54);
   ctx.stroke();
+
+  if (options.theme === "female") {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 68px Manrope, sans-serif";
+    ctx.fillText("LEVEL", W / 2 - 70, 150);
+    ctx.fillStyle = "#f43f5e";
+    ctx.font = "900 28px Manrope, sans-serif";
+    ctx.fillText("ACADEMY", W / 2 + 10, 194);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 62px Manrope, sans-serif";
+    ctx.fillText("Men LEVEL Academy’da", W / 2, 285);
+    ctx.fillStyle = "#22d3ee";
+    ctx.font = "900 74px Manrope, sans-serif";
+    ctx.fillText("o‘qiyman!", W / 2, 365);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "700 34px Manrope, sans-serif";
+    ctx.fillText(options.studentName.slice(0, 26), W / 2, 425);
+
+    if (options.characterImageUrl) {
+      const character = new Image();
+      character.src = options.characterImageUrl;
+      await new Promise<void>((resolve, reject) => {
+        character.onload = () => resolve();
+        character.onerror = () => reject(new Error("Female character image failed to load"));
+      });
+      ctx.drawImage(character, 12, 440, 500, 730);
+    }
+
+    const card = (x: number, y: number, w: number, h: number, title: string, body: string, color: string) => {
+      ctx.fillStyle = "rgba(8, 29, 62, 0.88)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 30);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.fillStyle = color;
+      ctx.font = "900 36px Manrope, sans-serif";
+      ctx.fillText(title, x + w / 2, y + 62);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 28px Manrope, sans-serif";
+      const lines = wrapTextLines(ctx, body, w - 46, 3);
+      lines.forEach((line, index) => ctx.fillText(line, x + w / 2, y + 112 + index * 40));
+    };
+
+    card(520, 500, 500, 330, "LEVEL Academy", "Onlayn kurslar · Amaliy darslar · Sertifikat · Doimiy qo‘llab-quvvatlash", "#38bdf8");
+
+    const qrTargetUrl = options.qrUrl || `https://t.me/${TELEGRAM_BOT_USERNAME}`;
+    const qrDataUrl = await QRCode.toDataURL(qrTargetUrl, {
+      errorCorrectionLevel: "H",
+      margin: 2,
+      width: 420,
+      color: { dark: "#061326", light: "#FFFFFF" },
+    });
+    const qrImage = new Image();
+    qrImage.src = qrDataUrl;
+    await new Promise<void>((resolve, reject) => {
+      qrImage.onload = () => resolve();
+      qrImage.onerror = () => reject(new Error("Story QR image failed to load"));
+    });
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.roundRect(635, 900, 270, 270, 28);
+    ctx.fill();
+    ctx.drawImage(qrImage, 655, 920, 230, 230);
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "800 30px Manrope, sans-serif";
+    ctx.fillText("Shaxsiy referal QR", 770, 1220);
+
+    card(70, 1290, 450, 260, "300 ta konfet", "Do‘st taklif qilganingizda sizga!", "#c084fc");
+    card(560, 1290, 450, 260, "3% chegirma", "Do‘stingizga birinchi kurs xaridida!", "#22d3ee");
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 32px Manrope, sans-serif";
+    ctx.fillText("QR kodni skanerlang va LEVEL Academy’ga qo‘shiling!", W / 2, 1650);
+
+    const blob: Blob | null = await new Promise((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/png"),
+    );
+    if (blob) {
+      try {
+        const file = new File([blob], options.fileName, { type: "image/png" });
+        if (typeof navigator !== "undefined" && typeof navigator.canShare === "function" &&
+          navigator.canShare({ files: [file] }) && typeof navigator.share === "function") {
+          await navigator.share({ files: [file], title: options.headline, text: options.headline });
+          return { shared: true };
+        }
+      } catch {
+        // Fall back to download.
+      }
+    }
+    const femaleDataUrl = canvas.toDataURL("image/png");
+    const femaleAnchor = document.createElement("a");
+    femaleAnchor.href = femaleDataUrl;
+    femaleAnchor.download = options.fileName;
+    femaleAnchor.click();
+    return { shared: false };
+  }
 
   // Brand top header
   ctx.textAlign = "center";
