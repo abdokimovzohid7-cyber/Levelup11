@@ -341,9 +341,10 @@ export default function LevelPassportCard({
           },
         ],
         footerNote: referralCode
-          ? `Kodim: ${referralCode} · 10% çegirma!`
+          ? `Kodim: ${referralCode} · 3% chegirma!`
           : "Sen ham LEVEL Academyga qöşil!",
         qrSeed: referralCode ? `ref:${referralCode}` : serial,
+        qrUrl: referralUrl,
         fileName: `level-story-passport-${serial.toLowerCase()}.png`,
       });
     } finally {
@@ -353,7 +354,7 @@ export default function LevelPassportCard({
 
   const telegramShareHref = useMemo(() => {
     const shareTarget = buildTelegramBotRefUrl(referralCode ?? "");
-    const text = `🪪 Mening LEVEL Pasportim (${serial})!\n🔥 ${level}-Daraja · ${titleLabel} · ${xp.toLocaleString("ru-RU")} XP\n🎁 Mening havolam bilan kiring va birinçi kursga 10% çegirma oling:`;
+    const text = `🪪 Mening LEVEL Pasportim (${serial})!\n🔥 ${level}-Daraja · ${titleLabel} · ${xp.toLocaleString("ru-RU")} XP\n🎁 Mening havolam bilan kiring va birinçi kursga 3% bir martalik chegirma oling:`;
     return buildTelegramShareUrl(shareTarget, text);
   }, [referralCode, serial, level, titleLabel, xp]);
 
