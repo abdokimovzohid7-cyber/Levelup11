@@ -1160,6 +1160,13 @@ export async function loadUserProgressFromFirestore(
   uid: string,
 ): Promise<Record<string, LessonProgressRecord>> {
   const safeUid = sanitizeFirestoreId(uid);
+  const currentUser = auth.currentUser;
+  if (
+    !currentUser ||
+    (currentUser.uid !== safeUid && !isGoogleAdminEmail(currentUser.email))
+  ) {
+    return loadLessonProgressMap();
+  }
   const path = `users/${safeUid}/progress`;
   try {
     const snap = await getDocs(
@@ -1350,6 +1357,13 @@ export async function loadUserCertificatesFromFirestore(
   uid: string,
 ): Promise<CourseCertificate[]> {
   const safeUid = sanitizeFirestoreId(uid);
+  const currentUser = auth.currentUser;
+  if (
+    !currentUser ||
+    (currentUser.uid !== safeUid && !isGoogleAdminEmail(currentUser.email))
+  ) {
+    return loadCertificates();
+  }
   const path = "certificates";
   try {
     const snap = await getDocs(
@@ -1796,6 +1810,13 @@ export async function loadUserNotificationsFromFirestore(
   uid: string,
 ): Promise<UserNotificationRecord[]> {
   const safeUid = sanitizeFirestoreId(uid);
+  const currentUser = auth.currentUser;
+  if (
+    !currentUser ||
+    (currentUser.uid !== safeUid && !isGoogleAdminEmail(currentUser.email))
+  ) {
+    return loadLocalNotifications(safeUid);
+  }
   const path = `users/${safeUid}/notifications`;
   try {
     const snap = await getDocs(
@@ -1910,6 +1931,13 @@ export async function loadUserBookmarksFromFirestore(
   uid: string,
 ): Promise<LessonBookmarkRecord[]> {
   const safeUid = sanitizeFirestoreId(uid);
+  const currentUser = auth.currentUser;
+  if (
+    !currentUser ||
+    (currentUser.uid !== safeUid && !isGoogleAdminEmail(currentUser.email))
+  ) {
+    return loadLocalBookmarks(safeUid);
+  }
   const path = `users/${safeUid}/bookmarks`;
   try {
     const snap = await getDocs(
@@ -3389,6 +3417,13 @@ export async function loadWinterGameWalletFromFirestore(
   uid: string,
 ): Promise<WinterGameWallet> {
   const safeUid = sanitizeFirestoreId(uid);
+  const currentUser = auth.currentUser;
+  if (
+    !currentUser ||
+    (currentUser.uid !== safeUid && !isGoogleAdminEmail(currentUser.email))
+  ) {
+    return loadWinterGameWallet();
+  }
   try {
     const snap = await getDoc(doc(db, "users", safeUid, "game", "winter"));
     let remote: WinterGameWallet | null = null;

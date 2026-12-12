@@ -40,15 +40,12 @@ const FORUM_TAGS: ForumTopicTag[] = [
   "Resurs",
 ];
 
+const FORUM_MONTHS = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"];
+
 function formatRelativeDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString("uz-UZ", {
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return "";
-  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getUTCDate()} ${FORUM_MONTHS[d.getUTCMonth()] ?? ""}`;
 }
 
 interface CourseForumSectionProps {

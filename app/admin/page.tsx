@@ -66,6 +66,7 @@ import {
   CourseBundleRecord,
   CourseId,
   CourseInfo,
+  DEFAULT_PAYMENT_SETTINGS,
   EnrollmentRecord,
   PORTAL_PAYMENTS_EVENT,
   PORTAL_REFERRALS_EVENT,
@@ -301,8 +302,8 @@ function AdminPanelContent() {
   const [enrollments, setEnrollments] = useState<EnrollmentRecord[]>([]);
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(() =>
-    loadPaymentSettings(),
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(
+    DEFAULT_PAYMENT_SETTINGS,
   );
   const [promoCodeInput, setPromoCodeInput] = useState("");
   const [promoDiscountInput, setPromoDiscountInput] = useState("20");
@@ -377,6 +378,7 @@ function AdminPanelContent() {
     useState<PaymentRecord["method"]>("humo");
   const [manualNote, setManualNote] = useState("");
   const [telegramSyncing, setTelegramSyncing] = useState(false);
+  const [webhookActivating, setWebhookActivating] = useState(false);
   const [paymentFeedback, setPaymentFeedback] = useState<{
     type: "error" | "success";
     text: string;
@@ -558,6 +560,48 @@ function AdminPanelContent() {
       }
     } finally {
       setTelegramSyncing(false);
+    }
+  };
+
+  const activateTelegramBotWebhook = async () => {
+    setWebhookActivating(true);
+    try {
+      const res = await fetch("/api/telegram/setup-webhook", {
+        method: "POST",
+        headers: { "X-Requested-With": "fetch" },
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        mode?: "webhook" | "polling";
+        webhookUrl?: string;
+        description?: string;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        setPaymentFeedback({
+          type: "success",
+          text:
+            data.mode === "polling"
+              ? data.description ||
+                "@level_course_bot jonli polling rejimida işga tuşdi! Endi /start bosilganda rasm, ma’lumot va inline tugmalar darhol çiqadi."
+              : `@level_course_bot webhooki muvaffaqiyatli ulandi (${data.webhookUrl || "/api/telegram/webhook"}). Endi botda /start bosilganda rasm, ma’lumot va inline tugmalar çiqadi!`,
+        });
+      } else {
+        setPaymentFeedback({
+          type: "error",
+          text:
+            data.description ||
+            data.error ||
+            "Bot ulanmadi. Server Secrets / Environment Variables bölimida TELEGRAM_BOT_TOKEN kiritilganini tekşiring.",
+        });
+      }
+    } catch {
+      setPaymentFeedback({
+        type: "error",
+        text: "Telegram bot webhookini ulaşda tarmoq xatosi yuz berdi.",
+      });
+    } finally {
+      setWebhookActivating(false);
     }
   };
 
@@ -1761,7 +1805,7 @@ function AdminPanelContent() {
       "Holati",
       "Bir martalik",
       "Amal qiliş muddati",
-      "İşlatilgan sana",
+      "Işlatilgan sana",
       "Tavsif",
     ];
     const rows = promoCodes.map((p) => [
@@ -1769,7 +1813,7 @@ function AdminPanelContent() {
       p.discountPercent,
       p.courseId === "all" ? "Barça kurslar" : p.courseId,
       p.source === "winter_game" ? "Yangi Yil 3D öyini" : "Admin",
-      p.usedAt ? "İşlatilgan" : p.active ? "Faol" : "Faol emas",
+      p.usedAt ? "Işlatilgan" : p.active ? "Faol" : "Faol emas",
       p.singleUse ? "Ha" : "Yöq",
       p.expiresAt || "Muddatsiz",
       p.usedAt ? formatDateShort(p.usedAt) : "",
@@ -2422,7 +2466,7 @@ function AdminPanelContent() {
 
                     <div className="admin-quick-export-bar">
                       <span className="admin-quick-export-label">
-                        <Download size={14} /> 1 bosișda Excel / CSV eksport:
+                        <Download size={14} /> 1 bosişda Excel / CSV eksport:
                       </span>
                       <div className="admin-quick-export-btns">
                         <button
@@ -4471,17 +4515,30 @@ function AdminPanelContent() {
                       <span className="section-kicker">TÖLOVLAR TARIXI</span>
                       <h2>Buyurtmalar va tasdiqlangan tölovlar</h2>
                     </div>
-                    <button
-                      type="button"
-                      className="header-login"
-                      disabled={telegramSyncing}
-                      onClick={() => syncTelegramDecisions(true)}
-                    >
-                      <RefreshCw size={14} />{" "}
-                      {telegramSyncing
-                        ? "Tekşirilmoqda..."
-                        : "Telegram bot qarorlarini sinxronlaş"}
-                    </button>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="button-primary"
+                        disabled={webhookActivating}
+                        onClick={activateTelegramBotWebhook}
+                      >
+                        <Sparkles size={14} />{" "}
+                        {webhookActivating
+                          ? "Ulanmoqda..."
+                          : "@level_course_bot (/start) ulaş"}
+                      </button>
+                      <button
+                        type="button"
+                        className="header-login"
+                        disabled={telegramSyncing}
+                        onClick={() => syncTelegramDecisions(true)}
+                      >
+                        <RefreshCw size={14} />{" "}
+                        {telegramSyncing
+                          ? "Tekşirilmoqda..."
+                          : "Telegram bot qarorlarini sinxronlaş"}
+                      </button>
+                    </div>
                   </div>
                   {payments.length === 0 ? (
                     <div className="course-no-uploads-note">

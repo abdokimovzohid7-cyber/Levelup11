@@ -684,6 +684,16 @@ export function HeaderProfileControl({
 
           <nav className="profile-pop-links" aria-label="Profil bölimlari">
             <Link
+              href="/profile?tab=passport"
+              className="profile-pop-link"
+              role="menuitem"
+              onClick={closeMenu}
+            >
+              <Sparkles size={15} />
+              <span>LEVEL Pasport va Bezaklar</span>
+              <ArrowRight size={14} className="pop-link-arrow" />
+            </Link>
+            <Link
               href="/profile/settings"
               className="profile-pop-link"
               role="menuitem"

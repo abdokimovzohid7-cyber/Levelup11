@@ -38,6 +38,7 @@ import {
 } from "@/app/components/HeaderProfileMenu";
 import {
   CourseCertificate,
+  QuizAttempt,
   computeCourseProgress,
   loadQuizAttempts,
 } from "@/lib/academy-data";
@@ -49,6 +50,7 @@ import {
   formatCertificateDate,
   shareOrCopyCertificateLink,
 } from "@/lib/certificate-export";
+import { auth } from "@/lib/firebase-client";
 import {
   ensureCertificateVerificationSynced,
   issueCertificateWithSync,
@@ -132,14 +134,28 @@ export default function DigitalCertificateWorkspace({
   const toggleTheme = () =>
     setTheme((current) => (current === "light" ? "dark" : "light"));
 
-  // Sync user certificates from Firestore when signed in
+  // Sync user certificates from Firestore only when Firebase Auth is signed in
   useEffect(() => {
     if (!user?.id) return;
-    loadUserCertificatesFromFirestore(user.id).catch(() => {});
+    let active = true;
+    auth
+      .authStateReady()
+      .then(() => {
+        if (!active || !auth.currentUser) return;
+        if (auth.currentUser.uid !== user.id) return;
+        return loadUserCertificatesFromFirestore(auth.currentUser.uid);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [user?.id]);
 
-  // Quiz attempts snapshot for eligibility tracker
-  const [attempts] = useState(() => loadQuizAttempts());
+  // Quiz attempts snapshot for eligibility tracker (loaded after mount for hydration safety)
+  const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
+  useEffect(() => {
+    setAttempts(loadQuizAttempts());
+  }, []);
 
   const myCertificates = useMemo(() => {
     if (!user) return [];

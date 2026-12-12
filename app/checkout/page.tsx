@@ -5,6 +5,8 @@ interface CheckoutPageProps {
     course?: string;
     bundle?: string;
     method?: string;
+    mode?: string;
+    duo?: string;
   }>;
 }
 
@@ -15,6 +17,8 @@ export default async function CheckoutPage({ searchParams }: CheckoutPageProps) 
       courseId={params.course ?? ""}
       bundleId={params.bundle ?? ""}
       method={params.method ?? ""}
+      mode={params.mode ?? ""}
+      duoCode={params.duo ?? ""}
     />
   );
 }

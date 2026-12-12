@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   ArrowRight,
+  Banknote,
   Check,
   CheckCircle2,
   Clock,
@@ -12,12 +14,14 @@ import {
   ImagePlus,
   Infinity as InfinityIcon,
   Layers,
+  Send,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Tag,
   Trash2,
   User,
+  Users,
   Wallet,
   X,
   XCircle,
@@ -64,6 +68,14 @@ import {
   loadWinterGameWallet,
   markGameCouponUsedInCheckout,
 } from "@/lib/winter-game-store";
+import {
+  DUO_DISCOUNT_PERCENT,
+  buildTelegramShareUrl,
+  generateDuoCode,
+  loadPendingReferralCode,
+  saveDuoInviteRecord,
+} from "@/lib/viral-sharing";
+import { formatSom } from "@/lib/academy-data";
 
 export type CheckoutPaymentMethod = "humo" | "visa";
 
@@ -101,6 +113,8 @@ interface CourseCheckoutModalProps {
   bundle?: CourseBundleRecord | null;
   user: PortalUser | null;
   initialMethod?: CheckoutPaymentMethod | null;
+  initialPurchaseMode?: "self" | "duo" | "gift";
+  initialDuoCode?: string | null;
   onClose: () => void;
 }
 
@@ -110,6 +124,8 @@ export default function CourseCheckoutModal({
   bundle = null,
   user,
   initialMethod = null,
+  initialPurchaseMode = "self",
+  initialDuoCode = null,
   onClose,
 }: CourseCheckoutModalProps) {
   const courses = useAcademyCourses();
@@ -147,7 +163,12 @@ export default function CourseCheckoutModal({
 
   const [selectedMethod, setSelectedMethod] =
     useState<CheckoutPaymentMethod | null>(initialMethod);
-  const [purchaseMode, setPurchaseMode] = useState<"self" | "gift">("self");
+  const [purchaseMode, setPurchaseMode] = useState<"self" | "duo" | "gift">(
+    initialPurchaseMode,
+  );
+  const [duoCode, setDuoCode] = useState<string>(initialDuoCode ?? "");
+  const [duoPartnerName, setDuoPartnerName] = useState("");
+  const [copiedDuoLink, setCopiedDuoLink] = useState(false);
   const [giftRecipientName, setGiftRecipientName] = useState("");
   const [giftMessage, setGiftMessage] = useState("");
   const [studentName, setStudentName] = useState("");
@@ -183,21 +204,41 @@ export default function CourseCheckoutModal({
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const [checkoutStep, setCheckoutStep] = useState<1 | 2>(1);
   const [submitting, setSubmitting] = useState(false);
   const [telegramDelivered, setTelegramDelivered] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [copiedCard, setCopiedCard] = useState(false);
+  const [copiedAmount, setCopiedAmount] = useState(false);
   const [copiedGiftCode, setCopiedGiftCode] = useState(false);
+  const [copyToast, setCopyToast] = useState<{
+    id: number;
+    label: string;
+    value: string;
+  } | null>(null);
   const [createdOrder, setCreatedOrder] = useState<PaymentRecord | null>(null);
+  const [clientOrigin, setClientOrigin] = useState("https://level-academy.uz");
+
+  useEffect(() => {
+    setClientOrigin(window.location.origin);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
     setSelectedMethod(
       initialMethod && availableProviders.some((p) => p.id === initialMethod)
         ? initialMethod
-        : null,
+        : availableProviders[0]?.id ?? null,
     );
-    setPurchaseMode("self");
+    setCheckoutStep(1);
+    setPurchaseMode(initialPurchaseMode);
+    const resolvedDuo =
+      initialDuoCode && initialDuoCode !== "OPEN"
+        ? initialDuoCode.toUpperCase().slice(0, 24)
+        : generateDuoCode(user?.name || "LEVEL");
+    setDuoCode(resolvedDuo);
+    setDuoPartnerName("");
+    setCopiedDuoLink(false);
     setGiftRecipientName("");
     setGiftMessage("");
     setStudentName(user?.name ?? "");
@@ -207,8 +248,9 @@ export default function CourseCheckoutModal({
     setReceiptDataUrl("");
     setReceiptFileName("");
     setPromoInput("");
-    setReferralInput(user?.referredByCode ?? "");
-    setDiscountTab(user?.referredByCode ? "referral" : "promo");
+    const pendingRef = user?.referredByCode || loadPendingReferralCode();
+    setReferralInput(pendingRef);
+    setDiscountTab(pendingRef ? "referral" : "promo");
     setPromoChecking(false);
     setAppliedPromo(null);
     setAppliedReferral(null);
@@ -217,9 +259,19 @@ export default function CourseCheckoutModal({
     setTelegramDelivered(false);
     setErrorMsg("");
     setCopiedCard(false);
+    setCopiedAmount(false);
     setCopiedGiftCode(false);
+    setCopyToast(null);
     setCreatedOrder(null);
-  }, [isOpen, effectiveCourseId, initialMethod, user, availableProviders]);
+  }, [
+    isOpen,
+    effectiveCourseId,
+    initialMethod,
+    initialPurchaseMode,
+    initialDuoCode,
+    user,
+    availableProviders,
+  ]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -341,24 +393,88 @@ export default function CourseCheckoutModal({
 
   const telegramUsername = paymentSettings.adminTelegram.replace(/^@/, "");
 
-  const handleCopyCard = async () => {
+  const copyToClipboardWithToast = async (
+    rawText: string,
+    toastLabel: string,
+    displayValue: string,
+  ): Promise<boolean> => {
     try {
-      await navigator.clipboard.writeText(displayCardNumber);
-      setCopiedCard(true);
-      setTimeout(() => setCopiedCard(false), 2000);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(rawText);
+      } else {
+        const el = document.createElement("textarea");
+        el.value = rawText;
+        el.setAttribute("readonly", "");
+        el.style.position = "fixed";
+        el.style.opacity = "0";
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand("copy");
+        document.body.removeChild(el);
+      }
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        navigator.vibrate?.(16);
+      }
+      const toastId = Date.now();
+      setCopyToast({ id: toastId, label: toastLabel, value: displayValue });
+      window.setTimeout(() => {
+        setCopyToast((prev) => (prev?.id === toastId ? null : prev));
+      }, 2300);
+      return true;
     } catch {
-      setCopiedCard(false);
+      return false;
+    }
+  };
+
+  const handleCopyCard = async () => {
+    const cleanCard = displayCardNumber.replace(/\s+/g, "");
+    const ok = await copyToClipboardWithToast(
+      cleanCard,
+      "Karta raqami nusxalandi",
+      displayCardNumber,
+    );
+    if (ok) {
+      setCopiedCard(true);
+      setTimeout(() => setCopiedCard(false), 2100);
+    }
+  };
+
+  const handleCopyAmount = async () => {
+    const pureAmount = String(Math.max(0, Math.round(displayAmountValue)));
+    const ok = await copyToClipboardWithToast(
+      pureAmount,
+      "Tölov summasi nusxalandi",
+      displayAmountText,
+    );
+    if (ok) {
+      setCopiedAmount(true);
+      setTimeout(() => setCopiedAmount(false), 2100);
     }
   };
 
   const handleCopyGiftCode = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code);
+    const ok = await copyToClipboardWithToast(
+      code,
+      "Sovğa kodi nusxalandi",
+      code,
+    );
+    if (ok) {
       setCopiedGiftCode(true);
       setTimeout(() => setCopiedGiftCode(false), 2200);
-    } catch {
-      setCopiedGiftCode(false);
     }
+  };
+
+  const handleGoToStepTwo = () => {
+    if (!activeProvider) {
+      setErrorMsg("Avval tölov usulini (Humo yoki Visa) tanlang.");
+      return;
+    }
+    if (purchaseMode === "gift" && giftRecipientName.trim().length < 2) {
+      setErrorMsg("Sovğa qabul qiluvçi ismini kiriting.");
+      return;
+    }
+    setErrorMsg("");
+    setCheckoutStep(2);
   };
 
   const handleReceiptSelect = async (
@@ -381,7 +497,49 @@ export default function CourseCheckoutModal({
     }
   };
 
-  const activeDiscount = appliedPromo ?? appliedReferral;
+  const duoDiscount = (() => {
+    if (purchaseMode !== "duo") return null;
+    const baseVal = parsePriceValue(effectivePriceText);
+    if (baseVal <= 0) return null;
+    const savings = Math.round((baseVal * DUO_DISCOUNT_PERCENT) / 100);
+    const finalVal = Math.max(0, baseVal - savings);
+    return {
+      code: duoCode || "DUO-20",
+      discountPercent: DUO_DISCOUNT_PERCENT,
+      originalPriceText: effectivePriceText,
+      finalPriceValue: finalVal,
+      finalPriceText: formatSom(finalVal),
+      savingsText: formatSom(savings),
+    };
+  })();
+
+  const duoShareUrl = `${clientOrigin}/checkout?course=${encodeURIComponent(effectiveCourseId)}&mode=duo&duo=${encodeURIComponent(duoCode || "DUO-20")}`;
+
+  const duoTelegramHref = buildTelegramShareUrl(
+    duoShareUrl,
+    `👥 Döst, kel «${effectiveTitle}» kursini LEVEL Academy’da birga olaylik — ikkalamizga ham -20% DUO çegirma! Kod: ${duoCode}\n👇 Havolani oçib -20% bilan qöşil:`,
+  );
+
+  const handleCopyDuoInvite = async () => {
+    saveDuoInviteRecord({
+      code: duoCode || "DUO-20",
+      courseId: effectiveCourseId,
+      hostName: studentName.trim() || user?.name || "LEVEL Öquvçisi",
+      partnerName: duoPartnerName.trim() || undefined,
+      createdAt: new Date().toISOString(),
+    });
+    const ok = await copyToClipboardWithToast(
+      duoShareUrl,
+      "Duo (-20%) taklif havolasi nusxalandi",
+      duoCode,
+    );
+    if (ok) {
+      setCopiedDuoLink(true);
+      setTimeout(() => setCopiedDuoLink(false), 2200);
+    }
+  };
+
+  const activeDiscount = duoDiscount ?? appliedPromo ?? appliedReferral;
   const displayAmountText = activeDiscount
     ? activeDiscount.finalPriceText
     : effectivePriceText;
@@ -512,7 +670,9 @@ export default function CourseCheckoutModal({
     const cleanName = studentName.trim();
     const cleanContact = studentContact.trim();
     const isGift = purchaseMode === "gift";
+    const isDuo = purchaseMode === "duo";
     const cleanRecipient = giftRecipientName.trim();
+    const cleanDuoPartner = duoPartnerName.trim();
 
     if (cleanName.length < 2) {
       setErrorMsg("Iltimos, ism va familiyangizni kiriting.");
@@ -533,14 +693,26 @@ export default function CourseCheckoutModal({
     if (bundle) {
       noteParts.push(`Paket (${bundle.courseIds.length} ta kurs)`);
     }
+    if (isDuo) {
+      noteParts.push(
+        `DUO (-20%): ${duoCode}${cleanDuoPartner ? ` · Döst: ${cleanDuoPartner}` : ""}`,
+      );
+      saveDuoInviteRecord({
+        code: duoCode,
+        courseId: effectiveCourseId,
+        hostName: cleanName,
+        partnerName: cleanDuoPartner || undefined,
+        createdAt: new Date().toISOString(),
+      });
+    }
     if (isGift) {
       noteParts.push(`Sovğa: ${cleanRecipient} uçun`);
     }
-    if (appliedPromo) {
+    if (!isDuo && appliedPromo) {
       noteParts.push(
         `Promokod: ${appliedPromo.code} (-${appliedPromo.discountPercent}%)`,
       );
-    } else if (appliedReferral) {
+    } else if (!isDuo && appliedReferral) {
       noteParts.push(
         `Referal: ${appliedReferral.code} (-${appliedReferral.discountPercent}%)`,
       );
@@ -572,12 +744,13 @@ export default function CourseCheckoutModal({
       status: "pending",
       receiptDataUrl: receiptDataUrl || undefined,
       receiptFileName: receiptFileName || undefined,
-      promoCode: appliedPromo?.code,
+      promoCode: isDuo ? duoCode : appliedPromo?.code,
       discountPercent: activeDiscount?.discountPercent,
       originalAmountText: activeDiscount?.originalPriceText,
-      referralCode: appliedReferral?.code,
-      referrerUid: appliedReferral?.ownerUid,
-      referralBonusSom: appliedReferral ? REFERRAL_BONUS_SOM : undefined,
+      referralCode: isDuo ? undefined : appliedReferral?.code,
+      referrerUid: isDuo ? undefined : appliedReferral?.ownerUid,
+      referralBonusSom:
+        !isDuo && appliedReferral ? REFERRAL_BONUS_SOM : undefined,
       note:
         noteParts.length > 0
           ? `${activeProvider.name} orqali xarid (${noteParts.join(" · ")})`
@@ -659,6 +832,23 @@ export default function CourseCheckoutModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      {copyToast && (
+        <div
+          key={copyToast.id}
+          className="checkout-copy-toast"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="checkout-copy-toast-icon" aria-hidden="true">
+            <Check size={14} strokeWidth={2.8} />
+          </span>
+          <div className="checkout-copy-toast-text">
+            <strong>{copyToast.label}</strong>
+            <small className="tabular-nums">{copyToast.value}</small>
+          </div>
+        </div>
+      )}
+
       <div
         className="academy-modal checkout-modal checkout-route-modal"
         role="dialog"
@@ -684,6 +874,41 @@ export default function CourseCheckoutModal({
         </div>
 
         <div className="academy-modal-body checkout-modal-body">
+          {!createdOrder && (
+            <div className="checkout-stepper" role="navigation" aria-label="Tölov bosqiçlari">
+              <button
+                type="button"
+                className={`checkout-step-item ${
+                  checkoutStep === 1 ? "is-current" : "is-done"
+                }`}
+                onClick={() => {
+                  setErrorMsg("");
+                  setCheckoutStep(1);
+                }}
+              >
+                <span className="checkout-step-num">
+                  {checkoutStep === 2 ? <Check size={12} strokeWidth={2.8} /> : "1"}
+                </span>
+                <span className="checkout-step-label">Usul va çegirma</span>
+              </button>
+              <span
+                className={`checkout-step-line ${checkoutStep === 2 ? "is-filled" : ""}`}
+                aria-hidden="true"
+              />
+              <button
+                type="button"
+                className={`checkout-step-item ${
+                  checkoutStep === 2 ? "is-current" : ""
+                }`}
+                onClick={handleGoToStepTwo}
+              >
+                <span className="checkout-step-num">2</span>
+                <span className="checkout-step-label">Karta va tasdiqlaş</span>
+              </button>
+            </div>
+          )}
+
+          {(createdOrder || checkoutStep === 1) && (
           <div className="checkout-summary-strip">
             <div>
               <span className="lifetime-badge">
@@ -774,6 +999,7 @@ export default function CourseCheckoutModal({
               )}
             </div>
           </div>
+          )}
 
           {createdOrder && activeProvider ? (
             <div className="checkout-success-panel">
@@ -976,8 +1202,10 @@ export default function CourseCheckoutModal({
               onSubmit={handleSubmitCheckout}
               noValidate
             >
-              {/* #9 Self vs Gift Segmented Mode */}
-              <div className="checkout-mode-toggle" role="tablist" aria-label="Xarid turi">
+              {checkoutStep === 1 ? (
+                <div className="checkout-step-pane is-step-1">
+              {/* Self vs Duo (-20%) vs Gift Segmented Mode */}
+              <div className="checkout-mode-toggle is-triple" role="tablist" aria-label="Xarid turi">
                 <button
                   type="button"
                   role="tab"
@@ -988,7 +1216,19 @@ export default function CourseCheckoutModal({
                     setErrorMsg("");
                   }}
                 >
-                  <User size={15} /> Özimga xarid
+                  <User size={15} /> Özimga
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={purchaseMode === "duo"}
+                  className={`is-duo-tab ${purchaseMode === "duo" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setPurchaseMode("duo");
+                    setErrorMsg("");
+                  }}
+                >
+                  <Users size={15} /> Duo (-20%)
                 </button>
                 <button
                   type="button"
@@ -1000,9 +1240,58 @@ export default function CourseCheckoutModal({
                     setErrorMsg("");
                   }}
                 >
-                  <Gift size={15} /> Sovğa (Vauçer)
+                  <Gift size={15} /> Sovğa
                 </button>
               </div>
+
+              {purchaseMode === "duo" && (
+                <div className="checkout-duo-panel">
+                  <div className="checkout-duo-badge-row">
+                    <span className="checkout-duo-pill">
+                      <Users size={14} /> 2 KIŞILIK DUO · -20% ÇEGIRMA FAOL
+                    </span>
+                    <code className="checkout-duo-code">{duoCode}</code>
+                  </div>
+                  <p className="checkout-duo-desc">
+                    Döstingiz bilan birga öqing: sizga ham, döstingizga ham kurs
+                    narxidan darhol <strong>-20% çegirma</strong> (
+                    {duoDiscount
+                      ? `${duoDiscount.savingsText} tejab qoldingiz`
+                      : "-20%"}
+                    ). Quyidagi havolani döstingizga yuboring:
+                  </p>
+                  <div className="enroll-form-grid">
+                    <label className="enroll-field">
+                      <span>Döstingiz ismi (ixtiyoriy)</span>
+                      <input
+                        type="text"
+                        value={duoPartnerName}
+                        onChange={(e) => setDuoPartnerName(e.target.value)}
+                        placeholder="Masalan: Jasur / Madina"
+                        maxLength={80}
+                      />
+                    </label>
+                    <div className="checkout-duo-share-actions">
+                      <button
+                        type="button"
+                        className="header-login"
+                        onClick={handleCopyDuoInvite}
+                      >
+                        {copiedDuoLink ? <Check size={14} /> : <Copy size={14} />}
+                        {copiedDuoLink ? "Havola nusxalandi" : "Duo havolasini oliş"}
+                      </button>
+                      <a
+                        href={duoTelegramHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="button-primary is-tg-cta"
+                      >
+                        <Send size={14} /> Telegramda döstga yuboriş
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {purchaseMode === "gift" && (
                 <div className="checkout-gift-fields">
@@ -1067,12 +1356,12 @@ export default function CourseCheckoutModal({
                           setErrorMsg("");
                         }}
                       >
-                        <div className="payment-method-top">
+                        <span className="payment-method-top">
                           <PaymentProviderLogo provider={provider.id} size="md" />
                           <span className="payment-radio-dot" aria-hidden="true">
                             {isSelected && <Check size={12} />}
                           </span>
-                        </div>
+                        </span>
                         <strong>{provider.name}</strong>
                         <small>{provider.subtitle}</small>
                       </button>
@@ -1317,19 +1606,59 @@ export default function CourseCheckoutModal({
                 )}
               </div>
 
-              {!activeProvider ? (
+              {errorMsg && <p className="enroll-error">{errorMsg}</p>}
+
+              <div className="checkout-footer-actions">
+                <button
+                  type="button"
+                  className="button-primary auth-animated-btn"
+                  onClick={handleGoToStepTwo}
+                >
+                  Davom etiş · {displayAmountText}{" "}
+                  <ArrowRight size={15} className="btn-icon-shift" />
+                </button>
+                <button
+                  type="button"
+                  className="header-login"
+                  onClick={onClose}
+                >
+                  Bekor
+                </button>
+              </div>
+                </div>
+              ) : !activeProvider ? (
                 <div className="checkout-select-prompt">
                   <Wallet size={20} />
                   <div>
                     <strong>Tölov usulini tanlang</strong>
                     <p>
-                      Kursni harid qiliş uçun yuqoridagi <strong>Humo</strong>{" "}
+                      Kursni harid qiliş uçun 1-qadamga qaytib <strong>Humo</strong>{" "}
                       yoki <strong>Visa</strong> kartalaridan birini bosing.
                     </p>
                   </div>
                 </div>
               ) : (
-                <>
+                <div className="checkout-step-pane is-step-2">
+                  <div className="checkout-step2-mini-bar">
+                    <div className="checkout-step2-mini-info">
+                      <span>{purchaseMode === "gift" ? "Sovğa vauçeri" : activeProvider.name}</span>
+                      <strong className="tabular-nums">{displayAmountText}</strong>
+                      {activeDiscount && (
+                        <small>-{activeDiscount.discountPercent}%</small>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="checkout-step2-edit-btn"
+                      onClick={() => {
+                        setErrorMsg("");
+                        setCheckoutStep(1);
+                      }}
+                    >
+                      <ArrowLeft size={13} /> Özgartiriş
+                    </button>
+                  </div>
+
                   <div className="checkout-provider-details">
                     <div className="checkout-provider-head">
                       <PaymentProviderLogo provider={activeProvider.id} size="sm" />
@@ -1346,21 +1675,46 @@ export default function CourseCheckoutModal({
                     <div className="checkout-card-copy-box">
                       <div>
                         <span>{activeProvider.name} qabul kartasi</span>
-                        <strong>{displayCardNumber}</strong>
+                        <strong className="tabular-nums">{displayCardNumber}</strong>
                         <small>Egasi: {paymentSettings.cardHolder}</small>
                       </div>
                       <button
                         type="button"
-                        className="header-login checkout-copy-btn"
+                        className={`header-login checkout-copy-btn${copiedCard ? " is-copied" : ""}`}
                         onClick={handleCopyCard}
                       >
                         {copiedCard ? (
                           <>
-                            <Check size={14} /> Nusxa olindi
+                            <Check size={14} /> Nusxalandi
                           </>
                         ) : (
                           <>
-                            <Copy size={14} /> Nusxa oliş
+                            <Copy size={14} /> Karta
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="checkout-amount-copy-row">
+                      <div className="checkout-amount-copy-meta">
+                        <Banknote size={15} />
+                        <div>
+                          <span>Aniq tölov summasi</span>
+                          <strong className="tabular-nums">{displayAmountText}</strong>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`header-login checkout-copy-btn checkout-amount-copy-btn${copiedAmount ? " is-copied" : ""}`}
+                        onClick={handleCopyAmount}
+                      >
+                        {copiedAmount ? (
+                          <>
+                            <Check size={14} /> Nusxalandi
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={14} /> Summani oliş
                           </>
                         )}
                       </button>
@@ -1466,6 +1820,16 @@ export default function CourseCheckoutModal({
 
                   <div className="checkout-footer-actions">
                     <button
+                      type="button"
+                      className="header-login checkout-back-step-btn"
+                      onClick={() => {
+                        setErrorMsg("");
+                        setCheckoutStep(1);
+                      }}
+                    >
+                      <ArrowLeft size={14} /> Orqaga
+                    </button>
+                    <button
                       type="submit"
                       disabled={submitting}
                       className="button-primary auth-animated-btn"
@@ -1481,13 +1845,6 @@ export default function CourseCheckoutModal({
                           ? `Sovğa qiliş · ${displayAmountText}`
                           : `Harid qiliş · ${displayAmountText}`}
                     </button>
-                    <button
-                      type="button"
-                      className="header-login"
-                      onClick={onClose}
-                    >
-                      Bekor
-                    </button>
                   </div>
 
                   <p className="payment-gate-footnote">
@@ -1500,7 +1857,7 @@ export default function CourseCheckoutModal({
                           : "Tölov sörovingiz Telegram bot va admin paneliga töğridan-töğri tuşadi — tasdiqlangaç darslar umrbod oçiladi."}
                     </span>
                   </p>
-                </>
+                </div>
               )}
             </form>
           )}

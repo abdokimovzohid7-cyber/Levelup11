@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { collection, limit, onSnapshot, query, where } from "firebase/firestore";
 import GlobalSearchModal from "@/app/components/GlobalSearchModal";
+import LevelUpCelebration from "@/app/components/LevelUpCelebration";
 import PaymentPushNotifier, {
   dispatchPaymentPushNotification,
 } from "@/app/components/PaymentPushNotifier";
@@ -39,10 +40,22 @@ import {
   upsertFirebaseUserProfile,
 } from "@/lib/firebase-sync";
 
+import { savePendingReferralCode } from "@/lib/viral-sharing";
+
 export default function FirebaseBootSync() {
   useEffect(() => {
     let active = true;
     let unsubscribeOrderListener: (() => void) | null = null;
+
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const refParam = urlParams.get("ref");
+      if (refParam) {
+        savePendingReferralCode(refParam);
+      }
+    } catch {
+      // Non-fatal
+    }
 
     const bootPublicSync = async () => {
       await testConnection().catch(() => {});
@@ -291,6 +304,7 @@ export default function FirebaseBootSync() {
   return (
     <>
       <PaymentPushNotifier />
+      <LevelUpCelebration />
       <GlobalSearchModal />
     </>
   );

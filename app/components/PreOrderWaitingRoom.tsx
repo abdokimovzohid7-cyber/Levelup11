@@ -89,6 +89,15 @@ function buildPrepChecklist(course: CourseInfo) {
   ];
 }
 
+const INITIAL_CLOCK: CountdownClock = {
+  targetYear: 2027,
+  days: 0,
+  hours: 0,
+  minutes: 0,
+  seconds: 0,
+  isLive: false,
+};
+
 export default function PreOrderWaitingRoom({
   course,
   activeLesson,
@@ -98,12 +107,13 @@ export default function PreOrderWaitingRoom({
   onWatchTrialVideo,
   onOpenCheckout,
 }: PreOrderWaitingRoomProps) {
-  const [clock, setClock] = useState<CountdownClock>(() => computeJan1Clock());
+  const [clock, setClock] = useState<CountdownClock>(INITIAL_CLOCK);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
 
   const prepItems = useMemo(() => buildPrepChecklist(course), [course]);
 
   useEffect(() => {
+    setClock(computeJan1Clock());
     const id = window.setInterval(() => {
       setClock(computeJan1Clock());
     }, 1000);

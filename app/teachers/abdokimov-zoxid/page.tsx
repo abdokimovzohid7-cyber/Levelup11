@@ -343,7 +343,7 @@ export default function TeacherAbdokimovZoxidPage() {
           <Link href="/">
             LEVEL <span>ACADEMY</span>
           </Link>
-          <p>© {new Date().getFullYear()} LEVEL Academy. Barça huquqlar himoyalangan.</p>
+          <p>© 2026 LEVEL Academy. Barça huquqlar himoyalangan.</p>
           <a href="https://t.me/level_course" target="_blank" rel="noreferrer">
             Telegram <ArrowRight size={14} />
           </a>

@@ -9,11 +9,15 @@ import {
   BookOpen,
   Crown,
   Flame,
+  Gift,
   Medal,
   Menu,
   Moon,
   RefreshCw,
   Search,
+  Send,
+  Shield,
+  Smartphone,
   Sparkles,
   Sun,
   Trophy,
@@ -21,6 +25,9 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import ViralLeaderboardSections from "@/app/components/ViralLeaderboardSections";
+import { exportStoryCard9x16 } from "@/lib/story-card-export";
+import { buildTelegramShareUrl } from "@/lib/viral-sharing";
 import {
   GlobalSearchControl,
   HeaderProfileControl,
@@ -105,11 +112,28 @@ export default function LeaderboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [leaderboardTab, setLeaderboardTab] = useState<
+    "xp" | "squads" | "referrals"
+  >("xp");
+  const [exportingRankStory, setExportingRankStory] = useState(false);
+  const [clientOrigin, setClientOrigin] = useState("https://level-academy.uz");
 
   useEffect(() => {
+    setClientOrigin(window.location.origin);
     const savedTheme = window.localStorage.getItem("level-academy-theme");
     if (savedTheme === "dark" || savedTheme === "light") {
       setTheme(savedTheme);
+    }
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const tabParam = sp.get("tab");
+      if (tabParam === "squads" || sp.get("joinSquad")) {
+        setLeaderboardTab("squads");
+      } else if (tabParam === "referrals") {
+        setLeaderboardTab("referrals");
+      }
+    } catch {
+      // ignore
     }
   }, []);
 
@@ -482,6 +506,57 @@ export default function LeaderboardPage() {
                 </strong>
               </div>
             </div>
+
+            <div className="leaderboard-my-share-row">
+              <button
+                type="button"
+                className="header-login is-story-btn"
+                disabled={exportingRankStory}
+                onClick={async () => {
+                  setExportingRankStory(true);
+                  try {
+                    await exportStoryCard9x16({
+                      theme: "rank",
+                      kicker: "LEVEL ACADEMY REYTINGI",
+                      headline:
+                        myRankIndex >= 0
+                          ? `TOP #${myRankIndex + 1} Örin!`
+                          : `${myLevelInfo.level}-Daraja · ${myLevelInfo.title}`,
+                      subheadline: `${myXp.toLocaleString("ru-RU")} XP · ${myStreak} kunlik faollik seriyasi`,
+                      studentName: user.name,
+                      initials: getUserInitials(user.name),
+                      badgeText:
+                        myRankIndex >= 0 ? `RANK #${myRankIndex + 1}` : `LVL ${myLevelInfo.level}`,
+                      stats: [
+                        { label: "Reyting", value: myRankIndex >= 0 ? `#${myRankIndex + 1}` : "TOP" },
+                        { label: "Jami XP", value: `${myXp.toLocaleString("ru-RU")}` },
+                        { label: "Seriya", value: `${myStreak} kun` },
+                        { label: "Nişonlar", value: `${myBadgesCount + myWinterBadges.length} ta` },
+                      ],
+                      footerNote: "Reytingda men bilan bellaş!",
+                      qrSeed: `rank:${user.id}:${myXp}`,
+                      fileName: "level-story-rank.png",
+                    });
+                  } finally {
+                    setExportingRankStory(false);
+                  }
+                }}
+              >
+                <Smartphone size={14} />{" "}
+                {exportingRankStory ? "Stories..." : "Stories (9:16)"}
+              </button>
+              <a
+                href={buildTelegramShareUrl(
+                  `${clientOrigin}/leaderboard`,
+                  `🏆 Men LEVEL Academy reytingida ${myRankIndex >= 0 ? `#${myRankIndex + 1}-örindaman` : `${myLevelInfo.level}-darajadaman`} (${myXp.toLocaleString("ru-RU")} XP)! Sen ham qöşil va bellaş:`,
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="header-login is-tg-btn"
+              >
+                <Send size={14} /> Telegramda ulaşiş
+              </a>
+            </div>
           </div>
         ) : (
           hydrated && (
@@ -508,6 +583,51 @@ export default function LeaderboardPage() {
           )
         )}
 
+        {/* Leaderboard Mode Tabs: XP | Weekly Squads (Clans) | Top Inviters */}
+        <div
+          className="leaderboard-mode-tabs"
+          role="tablist"
+          aria-label="Reyting bölimlari"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={leaderboardTab === "xp"}
+            className={`leaderboard-mode-tab ${leaderboardTab === "xp" ? "is-active" : ""}`}
+            onClick={() => setLeaderboardTab("xp")}
+          >
+            <Trophy size={15} /> XP Reytingi
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={leaderboardTab === "squads"}
+            className={`leaderboard-mode-tab ${leaderboardTab === "squads" ? "is-active" : ""}`}
+            onClick={() => setLeaderboardTab("squads")}
+          >
+            <Shield size={15} /> Jamoalar (Klanlar)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={leaderboardTab === "referrals"}
+            className={`leaderboard-mode-tab ${leaderboardTab === "referrals" ? "is-active" : ""}`}
+            onClick={() => setLeaderboardTab("referrals")}
+          >
+            <Gift size={15} /> Eng faol taklifçilar
+          </button>
+        </div>
+
+        {leaderboardTab !== "xp" && (
+          <ViralLeaderboardSections
+            activeTab={leaderboardTab}
+            user={user}
+            myXp={myXp}
+          />
+        )}
+
+        {leaderboardTab === "xp" && (
+          <>
         {/* Top 3 Podium */}
         {loading && rankedEntries.length === 0 ? (
           <div className="leaderboard-loading-grid" aria-busy="true">
@@ -759,6 +879,8 @@ export default function LeaderboardPage() {
             Kurslarni köriş <ArrowRight size={15} />
           </Link>
         </section>
+          </>
+        )}
       </section>
 
       <footer className="footer">

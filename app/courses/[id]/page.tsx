@@ -11,9 +11,11 @@ import {
   BellRing,
   BookOpen,
   Bookmark,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Copy,
   FastForward,
   FileVideo,
   Flame,
@@ -25,14 +27,17 @@ import {
   PlayCircle,
   RotateCcw,
   Search,
+  Send,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Star,
   Sun,
+  Ticket,
   Trophy,
   Unlock,
   Upload,
+  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -50,9 +55,21 @@ import {
 } from "@/app/components/CourseCheckoutModal";
 import CourseReviewsSection from "@/app/components/CourseReviewsSection";
 import CourseForumSection from "@/app/components/CourseForumSection";
+import CourseMiniTrainer from "@/app/components/CourseMiniTrainer";
+import { dispatchLevelUpCelebration } from "@/app/components/LevelUpCelebration";
 import LessonCommentsSection from "@/app/components/LessonCommentsSection";
 import PaymentProviderLogo from "@/app/components/PaymentProviderLogo";
 import PreOrderWaitingRoom from "@/app/components/PreOrderWaitingRoom";
+import {
+  GUEST_PASS_DURATION_MS,
+  GuestLessonPass,
+  buildTelegramShareUrl,
+  decodeGuestPassToken,
+  encodeGuestPassToken,
+  formatRemainingPassTime,
+  getActiveGuestLessonPass,
+  saveUnlockedGuestLesson,
+} from "@/lib/viral-sharing";
 import {
   CourseCertificate,
   CourseId,
@@ -164,8 +181,15 @@ export default function CourseLessonsPage() {
   const [submittedAttempt, setSubmittedAttempt] = useState<QuizAttempt | null>(
     null,
   );
+  const [guestPassRefreshTick, setGuestPassRefreshTick] = useState(0);
+  const [guestPassShareOpen, setGuestPassShareOpen] = useState(false);
+  const [copiedGuestLink, setCopiedGuestLink] = useState(false);
+  const [incomingDuoCode, setIncomingDuoCode] = useState<string | null>(null);
+  const [nowClockMs, setNowClockMs] = useState<number>(0);
+  const [clientOrigin, setClientOrigin] = useState("https://level-academy.uz");
 
   useEffect(() => {
+    setClientOrigin(window.location.origin);
     const savedTheme = window.localStorage.getItem("level-academy-theme");
     if (savedTheme === "dark" || savedTheme === "light") {
       setTheme(savedTheme);
@@ -185,6 +209,27 @@ export default function CourseLessonsPage() {
     } catch {
       // Ignore invalid local waitlist JSON
     }
+    setNowClockMs(Date.now());
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const duo = sp.get("duo");
+      if (duo && duo.trim()) {
+        setIncomingDuoCode(duo.trim().toUpperCase().slice(0, 24));
+      }
+      const gp = sp.get("guestPass");
+      const decodedPass = decodeGuestPassToken(gp);
+      if (decodedPass) {
+        saveUnlockedGuestLesson(decodedPass);
+        setSelectedLessonId(decodedPass.lessonId);
+        setGuestPassRefreshTick((t) => t + 1);
+      }
+    } catch {
+      // Ignore query parse error
+    }
+    const clockTimer = window.setInterval(() => {
+      setNowClockMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(clockTimer);
   }, []);
 
   useEffect(() => {
@@ -368,14 +413,22 @@ export default function CourseLessonsPage() {
     course && user && hasLifetimeCourseAccess(user, course.id),
   );
 
-  // Resolve video playback URL ONLY when unlocked and lesson is ready
+  const activeGuestPass: GuestLessonPass | null = useMemo(() => {
+    void guestPassRefreshTick;
+    if (!course || !activeLesson || isUnlocked) return null;
+    return getActiveGuestLessonPass(course.id, activeLesson.id);
+  }, [course, activeLesson, isUnlocked, guestPassRefreshTick]);
+
+  const isActiveLessonPlayable = isUnlocked || Boolean(activeGuestPass);
+
+  // Resolve video playback URL ONLY when unlocked (or 24h guest pass active) and lesson is ready
   useEffect(() => {
     let revokedUrl = "";
     let cancelled = false;
 
     async function resolveVideo() {
       setVideoPlaybackUrl("");
-      if (!isUnlocked || !activeLesson || activeLesson.status !== "ready") {
+      if (!isActiveLessonPlayable || !activeLesson || activeLesson.status !== "ready") {
         return;
       }
 
@@ -403,7 +456,7 @@ export default function CourseLessonsPage() {
       cancelled = true;
       if (revokedUrl) URL.revokeObjectURL(revokedUrl);
     };
-  }, [activeLesson, isUnlocked]);
+  }, [activeLesson, isActiveLessonPlayable]);
 
   // Resolve public Trial Video playback URL for everyone clicking the course
   useEffect(() => {
@@ -445,6 +498,39 @@ export default function CourseLessonsPage() {
       `/checkout?course=${course.id}${method ? `&method=${method}` : ""}`,
     );
   };
+
+  const openDuoCheckout = (duoCodeParam?: string | null) => {
+    if (!course) return;
+    const codeQuery =
+      duoCodeParam && duoCodeParam !== "OPEN"
+        ? `&duo=${encodeURIComponent(duoCodeParam)}`
+        : "";
+    router.push(`/checkout?course=${course.id}&mode=duo${codeQuery}`);
+  };
+
+  const buildActiveLessonGuestShare = () => {
+    if (!course || !activeLesson) return { url: "", telegramHref: "" };
+    const token = encodeGuestPassToken({
+      courseId: course.id,
+      lessonId: activeLesson.id,
+      lessonTitle: activeLesson.title,
+      hostName: user?.name || "LEVEL Öquvçisi",
+      exp: Date.now() + GUEST_PASS_DURATION_MS,
+    });
+    const url = `${clientOrigin}/courses/${course.id}?lesson=${encodeURIComponent(activeLesson.id)}&guestPass=${encodeURIComponent(token)}`;
+    const text = `🎟 Mehmon çiptasi! Men senga LEVEL Academy’ning «${course.title}» kursidagi «${activeLesson.title}» yopiq darsini 24 soatga BEPUL oçib berdim! Kirib kör:`;
+    return {
+      url,
+      telegramHref: buildTelegramShareUrl(url, text),
+    };
+  };
+
+  const courseTelegramShareHref = useMemo(() => {
+    if (!course) return "https://t.me/level_course_bot";
+    const url = `${clientOrigin}/courses/${course.id}`;
+    const text = `🚀 «${course.title}» — LEVEL Academy’da 1 martalik tölov bilan umrbod kiriş, 30s Mini-Trenajyor va rasmiy Sertifikat! Kirib kör:`;
+    return buildTelegramShareUrl(url, text);
+  }, [course, clientOrigin]);
 
   const courseProgress = useMemo(() => {
     if (!course) return null;
@@ -613,6 +699,13 @@ export default function CourseLessonsPage() {
       });
       setActiveCert(issued);
       setCertModalOpen(true);
+      dispatchLevelUpCelebration({
+        kind: "certificate",
+        kicker: "RASMIY SERTIFIKAT BERILDI",
+        title: course.title,
+        subtitle: `Tabriklaymiz, ${user.name}! Sertifikat kodi: ${issued.certificateCode} (${issued.averageScore}%).`,
+        badgeText: "SERTIFIKAT",
+      });
       rewardLearningProgress();
     } finally {
       setIssuingCert(false);
@@ -926,14 +1019,39 @@ export default function CourseLessonsPage() {
                         </button>
                       )
                     ) : (
-                      <button
-                        type="button"
-                        className="button-primary auth-animated-btn"
-                        onClick={() => openCheckout(null)}
-                      >
-                        <ShoppingBag size={16} /> Harid qiliş · {course.oneTimePrice}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="button-primary auth-animated-btn"
+                          onClick={() => openCheckout(null)}
+                        >
+                          <ShoppingBag size={16} /> Harid qiliş · {course.oneTimePrice}
+                        </button>
+                        <button
+                          type="button"
+                          className="header-login auth-animated-btn is-duo-cta"
+                          onClick={() => openDuoCheckout(incomingDuoCode)}
+                        >
+                          <Users size={15} /> Döst bilan Duo (-20%)
+                        </button>
+                      </>
                     )}
+
+                    <a
+                      href="#mini-trainer"
+                      className="header-login auth-animated-btn"
+                    >
+                      <Sparkles size={15} /> Mini-Trenajyor (30s)
+                    </a>
+
+                    <a
+                      href={courseTelegramShareHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="header-login auth-animated-btn is-tg-btn"
+                    >
+                      <Send size={15} /> Telegramda ulaşiş
+                    </a>
 
                     {user?.role === "instructor" && (
                       <Link
@@ -944,6 +1062,24 @@ export default function CourseLessonsPage() {
                       </Link>
                     )}
                   </div>
+
+                  {incomingDuoCode && !isUnlocked && !course.comingSoon && (
+                    <div className="course-duo-invite-alert" role="status">
+                      <Users size={16} />
+                      <span>
+                        Sizga <strong>{incomingDuoCode}</strong> Duo taklifi keldi —
+                        döstingiz bilan birga <strong>-20% çegirma</strong> bilan
+                        xarid qilişingiz mumkin!
+                      </span>
+                      <button
+                        type="button"
+                        className="button-primary"
+                        onClick={() => openDuoCheckout(incomingDuoCode)}
+                      >
+                        -20% bilan oçiş
+                      </button>
+                    </div>
+                  )}
 
                   {course.comingSoon && !isUnlocked && waitlistFormOpen && !isWaitlistSubscribed && (
                     <form
@@ -1222,6 +1358,15 @@ export default function CourseLessonsPage() {
               </div>
             )}
 
+            <div id="mini-trainer">
+              <CourseMiniTrainer
+                courseId={course.id}
+                courseTitle={course.title}
+                userId={user?.id}
+                userName={user?.name}
+              />
+            </div>
+
             {/* Lessons Workspace: Uploaded Lessons List + Active Lesson Viewer */}
             <div className="course-lessons-layout">
               <aside className="portal-lesson-sidebar">
@@ -1433,7 +1578,7 @@ export default function CourseLessonsPage() {
                     }}
                     onOpenCheckout={() => openCheckout(null)}
                   />
-                ) : !isUnlocked ? (
+                ) : !isActiveLessonPlayable ? (
                   /* ONE-TIME LIFETIME PAYMENT GATE FOR UPLOADED LESSONS */
                   <div className="course-payment-gate">
                     <div className="preparing-icon-wrap">
@@ -1485,6 +1630,13 @@ export default function CourseLessonsPage() {
                       >
                         <ShoppingBag size={16} /> Harid qiliş ({course.oneTimePrice}){" "}
                         <ArrowRight size={15} className="btn-icon-shift" />
+                      </button>
+                      <button
+                        type="button"
+                        className="header-login auth-animated-btn is-duo-cta"
+                        onClick={() => openDuoCheckout(incomingDuoCode)}
+                      >
+                        <Users size={15} /> Döst bilan Duo (-20%)
                       </button>
                       {!user ? (
                         <Link
@@ -1611,16 +1763,62 @@ export default function CourseLessonsPage() {
                 ) : (
                   /* UNLOCKED UPLOADED LESSON PLAYER + 20-QUESTION QUIZ */
                   <div className="student-lesson-view">
+                    {activeGuestPass && !isUnlocked && (
+                      <div className="guest-pass-active-banner" role="status">
+                        <div className="guest-pass-banner-copy">
+                          <Ticket size={18} />
+                          <div>
+                            <strong>
+                              Mehmon çiptasi faol · {activeGuestPass.hostName} sizga
+                              uşbu darsni 24 soatga bepul oçdi!
+                            </strong>
+                            <small>
+                              Qolgan vaqt:{" "}
+                              {formatRemainingPassTime(
+                                activeGuestPass.exp,
+                                nowClockMs || activeGuestPass.exp - 1000,
+                              )}
+                            </small>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="button-primary"
+                          onClick={() => openCheckout(null)}
+                        >
+                          Töliq kursni oçiş
+                        </button>
+                      </div>
+                    )}
+
                     <div className="lesson-player-header">
                       <div>
                         <span className="section-kicker">
                           {course.title} ·{" "}
                           {String(activeLesson.moduleNumber).padStart(2, "0")}
-                          -DARS · UMRBOD KIRIŞ FAOL
+                          -DARS ·{" "}
+                          {activeGuestPass && !isUnlocked
+                            ? "24 SOATLIK MEHMON ÇIPTASI"
+                            : "UMRBOD KIRIŞ FAOL"}
                         </span>
                         <h2>{activeLesson.title}</h2>
                       </div>
                       <div className="lesson-header-actions">
+                        {isUnlocked && (
+                          <button
+                            type="button"
+                            className={`lesson-bookmark-pill-btn is-guest-ticket-btn ${
+                              guestPassShareOpen ? "is-saved" : ""
+                            }`}
+                            onClick={() => {
+                              setGuestPassShareOpen((o) => !o);
+                              setCopiedGuestLink(false);
+                            }}
+                          >
+                            <Ticket size={15} />
+                            <span>Döstga 24s bepul oçiş</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           className={`lesson-bookmark-pill-btn ${
@@ -1645,6 +1843,50 @@ export default function CourseLessonsPage() {
                         )}
                       </div>
                     </div>
+
+                    {isUnlocked && guestPassShareOpen && (() => {
+                      const guestShare = buildActiveLessonGuestShare();
+                      return (
+                        <div className="guest-pass-share-box">
+                          <div className="guest-pass-share-copy">
+                            <strong>
+                              <Ticket size={15} /> Sovğali «Mehmon çiptasi» (24 soat)
+                            </strong>
+                            <p>
+                              Bu havolani döstingizga yuborsangiz, u kursni sotib
+                              olmasdan ham aynan uşbu «{activeLesson.title}» darsini
+                              24 soat davomida bepul körib çiqişi mumkin!
+                            </p>
+                          </div>
+                          <div className="guest-pass-share-actions">
+                            <button
+                              type="button"
+                              className="header-login"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(guestShare.url);
+                                  setCopiedGuestLink(true);
+                                  window.setTimeout(() => setCopiedGuestLink(false), 2200);
+                                } catch {
+                                  // Ignore clipboard errors
+                                }
+                              }}
+                            >
+                              {copiedGuestLink ? <Check size={14} /> : <Copy size={14} />}
+                              {copiedGuestLink ? "Çipta havolasi nusxalandi" : "Havolani nusxalaş"}
+                            </button>
+                            <a
+                              href={guestShare.telegramHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="button-primary is-tg-cta"
+                            >
+                              <Send size={14} /> Telegramda döstga yuboriş
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {resumeBanner && (
                       <div className="video-resume-pill">

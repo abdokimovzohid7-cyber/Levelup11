@@ -834,14 +834,14 @@ function InteractiveQuizContent() {
                       }`}
                       onClick={() => setSelectedCourseFilter("all")}
                     >
-                      <div className="quiz-topic-top">
+                      <span className="quiz-topic-top">
                         <span className="quiz-topic-icon">
                           <Sparkles size={18} />
                         </span>
                         {selectedCourseFilter === "all" && (
                           <CheckCircle2 size={17} className="quiz-topic-check" />
                         )}
-                      </div>
+                      </span>
                       <strong>Barça fanlar (Aralaş)</strong>
                       <span className="quiz-topic-meta tabular-nums">
                         {fullActivePool.length} ta savol · Umumiy marafon
@@ -862,14 +862,14 @@ function InteractiveQuizContent() {
                           }`}
                           onClick={() => setSelectedCourseFilter(course.id)}
                         >
-                          <div className="quiz-topic-top">
+                          <span className="quiz-topic-top">
                             <span className="quiz-topic-icon">
                               <BookOpen size={18} />
                             </span>
                             {isSelected && (
                               <CheckCircle2 size={17} className="quiz-topic-check" />
                             )}
-                          </div>
+                          </span>
                           <strong>{course.title}</strong>
                           <span className="quiz-topic-meta tabular-nums">
                             {count} ta savol
@@ -886,14 +886,14 @@ function InteractiveQuizContent() {
                       }`}
                       onClick={() => setSelectedCourseFilter("general")}
                     >
-                      <div className="quiz-topic-top">
+                      <span className="quiz-topic-top">
                         <span className="quiz-topic-icon">
                           <Layers size={18} />
                         </span>
                         {selectedCourseFilter === "general" && (
                           <CheckCircle2 size={17} className="quiz-topic-check" />
                         )}
-                      </div>
+                      </span>
                       <strong>Umumiy könikmalar</strong>
                       <span className="quiz-topic-meta tabular-nums">
                         {topicCounts.get("general")?.total ?? 0} ta savol · Metodika

@@ -26,16 +26,12 @@ interface CourseReviewsSectionProps {
   isUnlocked: boolean;
 }
 
+const REVIEW_MONTHS = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"];
+
 function formatReviewDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString("uz-UZ", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return "";
-  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getUTCDate()} ${REVIEW_MONTHS[d.getUTCMonth()] ?? ""}, ${d.getUTCFullYear()}`;
 }
 
 export default function CourseReviewsSection({

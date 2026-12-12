@@ -108,7 +108,9 @@ export default function Home() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [searchQuery, setSearchQuery] = useState("");
-  const [courseFilter, setCourseFilter] = useState<"all" | "active" | "soon">("all");
+  const [courseFilter, setCourseFilter] = useState<
+    "all" | "active" | "freeTrial" | "aiTech" | "officeLang" | "soon"
+  >("all");
   const [mobileDeckIdx, setMobileDeckIdx] = useState(0);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [isDraggingMarquee, setIsDraggingMarquee] = useState(false);
@@ -158,9 +160,39 @@ export default function Home() {
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
+  const courseIdsWithTrial = useMemo(() => {
+    const set = new Set<string>();
+    lessons.forEach((l) => {
+      if (l.status === "ready") set.add(l.courseId);
+    });
+    courses.forEach((c) => {
+      if (!c.comingSoon && c.trialVideoRef) set.add(c.id);
+    });
+    return set;
+  }, [courses, lessons]);
+
+  const filterCounts = useMemo(() => {
+    const aiTechIds = new Set(["ai", "frontend", "backend", "cybersecurity", "computer"]);
+    const officeLangIds = new Set(["office", "english", "traffic"]);
+    return {
+      all: courses.length,
+      active: courses.filter((c) => !c.comingSoon).length,
+      freeTrial: courses.filter((c) => !c.comingSoon && courseIdsWithTrial.has(c.id)).length,
+      aiTech: courses.filter((c) => aiTechIds.has(c.id)).length,
+      officeLang: courses.filter((c) => officeLangIds.has(c.id)).length,
+      soon: courses.filter((c) => Boolean(c.comingSoon)).length,
+    };
+  }, [courses, courseIdsWithTrial]);
+
   const filteredCourses = useMemo(() => {
+    const aiTechIds = new Set(["ai", "frontend", "backend", "cybersecurity", "computer"]);
+    const officeLangIds = new Set(["office", "english", "traffic"]);
     const byStatus = courses.filter((course) => {
       if (courseFilter === "active") return !course.comingSoon;
+      if (courseFilter === "freeTrial")
+        return !course.comingSoon && courseIdsWithTrial.has(course.id);
+      if (courseFilter === "aiTech") return aiTechIds.has(course.id);
+      if (courseFilter === "officeLang") return officeLangIds.has(course.id);
       if (courseFilter === "soon") return Boolean(course.comingSoon);
       return true;
     });
@@ -183,7 +215,7 @@ export default function Home() {
       );
       return textHit || lessonHit;
     });
-  }, [courses, courseFilter, lessons, normalizedQuery]);
+  }, [courses, courseFilter, courseIdsWithTrial, lessons, normalizedQuery]);
 
   const matchingLessons = useMemo(() => {
     if (normalizedQuery.length < 2) return [];
@@ -273,7 +305,8 @@ export default function Home() {
     el.style.setProperty("--shine-y", "50%");
   };
 
-  const isMarqueeLoopActive = filteredCourses.length > 2 && !normalizedQuery;
+  const isMarqueeLoopActive =
+    filteredCourses.length > 2 && !normalizedQuery && courseFilter === "all";
 
   useEffect(() => {
     marqueeOffsetRef.current = 0;
@@ -498,6 +531,13 @@ export default function Home() {
           </Link>
           {user && (
             <>
+              <Link
+                className="mobile-nav-login"
+                href="/profile?tab=passport"
+                onClick={() => setMobileOpen(false)}
+              >
+                LEVEL Pasport
+              </Link>
               <Link
                 className="mobile-nav-login"
                 href="/profile/settings"
@@ -743,8 +783,16 @@ export default function Home() {
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Kurs yoki dars mavzusini qidiring (masalan: Excel, Python, Grafik)..."
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setMobileDeckIdx(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && searchQuery) {
+                  setSearchQuery("");
+                }
+              }}
+              placeholder="Kurs yoki dars mavzusini qidiring (Excel, AI, Kompyuter, Frontend)..."
               aria-label="Kurslar va darslarni qidiriş"
             />
             {searchQuery && (
@@ -758,6 +806,28 @@ export default function Home() {
               </button>
             )}
           </div>
+
+          <div className="home-quick-topics" role="group" aria-label="Tezkor mavzular">
+            <span className="home-quick-topics-label">Tezkor:</span>
+            {["Kompyuter", "Excel", "AI", "Frontend", "Ingliz tili"].map((topic) => {
+              const active = normalizedQuery === topic.toLowerCase();
+              return (
+                <button
+                  key={topic}
+                  type="button"
+                  className={`home-quick-topic-btn${active ? " is-active" : ""}`}
+                  onClick={() => {
+                    setSearchQuery(active ? "" : topic);
+                    setCourseFilter("all");
+                    setMobileDeckIdx(0);
+                  }}
+                >
+                  {topic}
+                </button>
+              );
+            })}
+          </div>
+
           {normalizedQuery && (
             <div className="home-search-meta-row">
               <span>
@@ -766,8 +836,38 @@ export default function Home() {
                   ? ` · ${matchingLessons.length} ta dars mavzusi topildi`
                   : ""}
               </span>
+              <button
+                type="button"
+                className="home-search-reset-link"
+                onClick={() => {
+                  setSearchQuery("");
+                  setCourseFilter("all");
+                }}
+              >
+                Tozalaş
+              </button>
             </div>
           )}
+
+          {normalizedQuery && filteredCourses.length > 0 && (
+            <div className="home-search-quick-courses" aria-label="Mos kurslar">
+              {filteredCourses.slice(0, 4).map((course) => (
+                <button
+                  key={course.id}
+                  type="button"
+                  className="home-search-course-hit"
+                  onClick={() => openCourseModal(course, "details")}
+                >
+                  <span className="home-search-course-title">{course.title}</span>
+                  <span className="home-search-course-meta tabular-nums">
+                    {course.comingSoon ? "Tez kunda" : course.oneTimePrice}
+                    <ArrowRight size={12} />
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {matchingLessons.length > 0 && (
             <div className="home-search-lessons">
               {matchingLessons.map((lesson) => {
@@ -792,42 +892,30 @@ export default function Home() {
         </div>
 
         <div className="course-filter-bar" role="tablist" aria-label="Kurslarni saralaş">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={courseFilter === "all"}
-            className={courseFilter === "all" ? "is-active" : ""}
-            onClick={() => {
-              setCourseFilter("all");
-              setMobileDeckIdx(0);
-            }}
-          >
-            Barçasi ({courses.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={courseFilter === "active"}
-            className={courseFilter === "active" ? "is-active" : ""}
-            onClick={() => {
-              setCourseFilter("active");
-              setMobileDeckIdx(0);
-            }}
-          >
-            Faol kurslar ({courses.filter((c) => !c.comingSoon).length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={courseFilter === "soon"}
-            className={courseFilter === "soon" ? "is-active" : ""}
-            onClick={() => {
-              setCourseFilter("soon");
-              setMobileDeckIdx(0);
-            }}
-          >
-            Tez kunda ({courses.filter((c) => c.comingSoon).length})
-          </button>
+          {(
+            [
+              { id: "all", label: `Barçasi (${filterCounts.all})` },
+              { id: "active", label: `Faol (${filterCounts.active})` },
+              { id: "freeTrial", label: `Bepul sinov (${filterCounts.freeTrial})` },
+              { id: "aiTech", label: `AI va IT (${filterCounts.aiTech})` },
+              { id: "officeLang", label: `Ofis va Til (${filterCounts.officeLang})` },
+              { id: "soon", label: `Tez kunda (${filterCounts.soon})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={courseFilter === tab.id}
+              className={courseFilter === tab.id ? "is-active" : ""}
+              onClick={() => {
+                setCourseFilter(tab.id);
+                setMobileDeckIdx(0);
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         {filteredCourses.length === 0 ? (
@@ -1221,10 +1309,17 @@ export default function Home() {
                                     </div>
                                   </Link>
                                 ) : (
-                                  <button
-                                    type="button"
+                                  <div
+                                    role="button"
+                                    tabIndex={0}
                                     className="course-deck-link course-deck-peek-btn"
                                     onClick={() => setMobileDeckIdx(courseIdx)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault();
+                                        setMobileDeckIdx(courseIdx);
+                                      }
+                                    }}
                                     aria-label={`${course.title} kursini oldinga çiqariş`}
                                   >
                                     <div className="course-deck-stage">
@@ -1264,7 +1359,7 @@ export default function Home() {
                                         </span>
                                       </span>
                                     </div>
-                                  </button>
+                                  </div>
                                 )}
                               </article>
                             );

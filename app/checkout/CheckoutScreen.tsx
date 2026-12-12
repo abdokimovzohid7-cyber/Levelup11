@@ -11,12 +11,16 @@ interface CheckoutScreenProps {
   courseId: string;
   bundleId: string;
   method: string;
+  mode?: string;
+  duoCode?: string;
 }
 
 export default function CheckoutScreen({
   courseId,
   bundleId,
   method,
+  mode = "",
+  duoCode = "",
 }: CheckoutScreenProps) {
   const router = useRouter();
   const courses = useAcademyCourses();
@@ -31,6 +35,12 @@ export default function CheckoutScreen({
     : courses.find((item) => item.id === courseId) ?? null;
   const validMethod: CheckoutPaymentMethod | null =
     method === "humo" || method === "visa" ? method : null;
+  const validMode: "self" | "duo" | "gift" =
+    mode === "duo" || Boolean(duoCode.trim())
+      ? "duo"
+      : mode === "gift"
+        ? "gift"
+        : "self";
 
   if (!course || (bundleId && !bundle)) {
     return (
@@ -54,6 +64,8 @@ export default function CheckoutScreen({
       bundle={bundle}
       user={user}
       initialMethod={validMethod}
+      initialPurchaseMode={validMode}
+      initialDuoCode={duoCode.trim() || null}
       onClose={() => router.back()}
     />
   );

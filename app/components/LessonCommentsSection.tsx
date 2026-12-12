@@ -34,17 +34,14 @@ interface LessonCommentsSectionProps {
   user: PortalUser | null;
 }
 
+const COMMENT_MONTHS = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"];
+
 function formatTimeLabel(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("uz-UZ", {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return "";
-  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${d.getUTCDate()} ${COMMENT_MONTHS[d.getUTCMonth()] ?? ""}, ${hh}:${mm}`;
 }
 
 export default function LessonCommentsSection({

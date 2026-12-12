@@ -283,6 +283,25 @@ export function useReferralRecord(): ReferralRecord | null {
   return record;
 }
 
+export function useReferrals(): ReferralRecord[] {
+  const [referrals, setReferrals] = useState<ReferralRecord[]>([]);
+
+  useEffect(() => {
+    const sync = () => {
+      setReferrals(loadLocalReferrals());
+    };
+    sync();
+    window.addEventListener(PORTAL_REFERRALS_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(PORTAL_REFERRALS_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  return referrals;
+}
+
 export function useUserGamification(): UserGamificationRecord | null {
   const [record, setRecord] = useState<UserGamificationRecord | null>(null);
 

@@ -11,6 +11,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { dispatchLevelUpCelebration } from "@/app/components/LevelUpCelebration";
 import { loadPortalUser } from "@/lib/academy-data";
 import { auth } from "@/lib/firebase-client";
 
@@ -200,6 +201,17 @@ export default function PaymentPushNotifier() {
       setActiveToast(payload);
       playPaymentPushChime(isConfirmed);
       triggerBrowserPushNotification(payload, targetHref);
+      if (isConfirmed) {
+        dispatchLevelUpCelebration({
+          kind: "course_unlocked",
+          kicker: payload.isGift ? "SOVĞA VAUÇERI TAYYOR" : "KURS UMRBOD OÇILDI",
+          title: payload.courseTitle,
+          subtitle: payload.isGift && payload.generatedGiftCode
+            ? `Sovğa kodingiz tasdiqlandi: ${payload.generatedGiftCode}`
+            : "Tölovingiz tasdiqlandi! Barça videodarslar va 20 talik testlar endi faol.",
+          badgeText: "FAOL",
+        });
+      }
 
       try {
         if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {

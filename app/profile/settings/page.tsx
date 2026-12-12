@@ -517,6 +517,12 @@ export default function ProfileSettingsPage() {
                       <Lock size={15} /> Parol va xavfsizlik
                     </button>
                   )}
+                  <Link
+                    href="/profile?tab=passport"
+                    className="profile-tab-btn"
+                  >
+                    <Sparkles size={15} /> Pasport va Bezaklar
+                  </Link>
                 </div>
               </div>
 

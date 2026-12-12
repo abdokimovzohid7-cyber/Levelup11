@@ -16,6 +16,7 @@ import {
   ChevronDown,
   Cloud,
   Copy,
+  Crown,
   Download,
   Eye,
   EyeOff,
@@ -32,6 +33,7 @@ import {
   Phone,
   Plus,
   Save,
+  Send,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -43,8 +45,16 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import {
+  buildTelegramBotRefUrl,
+  buildTelegramShareUrl,
+} from "@/lib/viral-sharing";
+import { ProfilePageSkeleton } from "@/app/components/AcademySkeletons";
+import AvatarCosmeticsShop from "@/app/components/AvatarCosmeticsShop";
 import CertificateCardModal from "@/app/components/CertificateCardModal";
 import GamificationPanel from "@/app/components/GamificationPanel";
+import LevelPassportCard from "@/app/components/LevelPassportCard";
+import { dispatchLevelUpCelebration } from "@/app/components/LevelUpCelebration";
 import {
   GlobalSearchControl,
   HeaderProfileControl,
@@ -113,8 +123,9 @@ import {
   getEarnedWinterBadgesFromStats,
 } from "@/lib/winter-game-store";
 import { compressAvatarImageFile } from "@/lib/avatar-utils";
+import { getTitleLabel, useLevelCosmetics } from "@/lib/level-cosmetics";
 
-type ProfileTab = "profile" | "courses" | "gamification" | "security";
+type ProfileTab = "profile" | "passport" | "courses" | "gamification" | "security";
 
 function ProfileContent() {
   const router = useRouter();
@@ -146,6 +157,7 @@ function ProfileContent() {
       })
     : [];
   const { user, hydrated } = usePortalAuthState();
+  const cosmetics = useLevelCosmetics(user?.id);
   const isScrolled = useStickyHeaderScrolled();
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -153,14 +165,28 @@ function ProfileContent() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileMetaExpanded, setMobileMetaExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTab>(
-    initialTabParam === "courses"
-      ? "courses"
-      : initialTabParam === "gamification"
-        ? "gamification"
-        : initialTabParam === "security"
-          ? "security"
-          : "profile",
+    initialTabParam === "profile"
+      ? "profile"
+      : initialTabParam === "courses"
+        ? "courses"
+        : initialTabParam === "gamification"
+          ? "gamification"
+          : initialTabParam === "security"
+            ? "security"
+            : "passport",
   );
+
+  useEffect(() => {
+    if (
+      initialTabParam === "passport" ||
+      initialTabParam === "profile" ||
+      initialTabParam === "courses" ||
+      initialTabParam === "gamification" ||
+      initialTabParam === "security"
+    ) {
+      setActiveTab(initialTabParam);
+    }
+  }, [initialTabParam]);
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [activeCert, setActiveCert] = useState<CourseCertificate | null>(null);
   const [certModalOpen, setCertModalOpen] = useState(false);
@@ -176,6 +202,8 @@ function ProfileContent() {
     text: string;
   } | null>(null);
   const [copiedGiftCode, setCopiedGiftCode] = useState<string | null>(null);
+  const [todayIsoDate, setTodayIsoDate] = useState<string>("");
+  const [clientOrigin, setClientOrigin] = useState<string>("");
 
   // Editable profile fields
   const [name, setName] = useState("");
@@ -206,6 +234,8 @@ function ProfileContent() {
       setTheme(savedTheme);
     }
     setAttempts(loadQuizAttempts());
+    setTodayIsoDate(new Date().toISOString().slice(0, 10));
+    setClientOrigin(window.location.origin);
     auth
       .authStateReady()
       .then(() => {
@@ -514,6 +544,77 @@ function ProfileContent() {
     : 0;
   const xpValue = gamification?.xp ?? 0;
   const levelInfo = computeLevelFromXp(xpValue);
+  const xpToNext = Math.max(0, levelInfo.nextLevelXp - xpValue);
+
+  const readyLessonsCount = Math.max(
+    1,
+    lessons.filter((l) => l.status === "ready").length,
+  );
+  const completedLessonsFromMap = Object.values(progressMap).filter(
+    (p) => p.completedVideo || p.quizCompleted,
+  ).length;
+  const completedLessonsCount = Math.max(
+    completedLessonsFromMap,
+    gamification?.lessonsCompleted ?? 0,
+  );
+  const lessonProgressPercent = Math.min(
+    100,
+    Math.round((completedLessonsCount / readyLessonsCount) * 100),
+  );
+
+  const passedQuizCount = Math.max(
+    gamification?.quizzesPassed ?? 0,
+    attempts.filter((a) => a.total > 0 && a.score / a.total >= 0.7).length,
+  );
+  const quizAvgPercent =
+    attempts.length > 0
+      ? Math.min(
+          100,
+          Math.round(
+            attempts.reduce(
+              (acc, a) => acc + (a.total > 0 ? (a.score / a.total) * 100 : 0),
+              0,
+            ) / attempts.length,
+          ),
+        )
+      : passedQuizCount > 0
+        ? 100
+        : 0;
+
+  const streakDays = gamification?.streakDays ?? 0;
+  const longestStreak = gamification?.longestStreak ?? 0;
+  const uzWeekdayShort = ["Ya", "Du", "Se", "Ço", "Pa", "Ju", "Şa"] as const;
+  const activityDayKeys = new Set<string>();
+  Object.values(progressMap).forEach((rec) => {
+    const raw = rec.completedAt || rec.updatedAt;
+    if (raw) activityDayKeys.add(raw.slice(0, 10));
+  });
+  attempts.forEach((a) => {
+    if (a.completedAt) activityDayKeys.add(a.completedAt.slice(0, 10));
+  });
+  if (gamification?.lastActiveDate) {
+    activityDayKeys.add(gamification.lastActiveDate.slice(0, 10));
+  }
+  const todayDate = todayIsoDate
+    ? new Date(`${todayIsoDate}T12:00:00Z`)
+    : new Date("2026-01-01T12:00:00Z");
+  const last7Days = Array.from({ length: 7 }, (_, idx) => {
+    const d = new Date(todayDate);
+    d.setUTCDate(todayDate.getUTCDate() - (6 - idx));
+    const key = d.toISOString().slice(0, 10);
+    const daysAgo = 6 - idx;
+    const withinStreak =
+      Boolean(todayIsoDate) &&
+      streakDays > 0 &&
+      daysAgo < Math.min(streakDays, 7);
+    return {
+      key: `${idx}-${key}`,
+      label: uzWeekdayShort[d.getUTCDay()],
+      active: Boolean(todayIsoDate) && (activityDayKeys.has(key) || withinStreak),
+      isToday: Boolean(todayIsoDate) && daysAgo === 0,
+    };
+  });
+  const ringCircumference = 2 * Math.PI * 22;
 
   return (
     <main className="profile-shell">
@@ -661,7 +762,7 @@ function ProfileContent() {
 
       <div className="profile-container section-wrap">
         {!hydrated ? (
-          <div className="portal-loading">Profil yuklanmoqda...</div>
+          <ProfilePageSkeleton />
         ) : !user ? (
           <section className="profile-empty-gate" aria-label="Profilga kiriş">
             <div className="section-kicker">01 / ŞAXSIY PROFIL</div>
@@ -680,7 +781,7 @@ function ProfileContent() {
             </div>
           </section>
         ) : (
-          <div className="profile-workspace">
+          <div className="profile-workspace page-smooth-enter">
             {isWelcome && (
               <div className="profile-welcome-banner" role="status">
                 <CheckCircle2 size={19} />
@@ -697,63 +798,140 @@ function ProfileContent() {
               </div>
             )}
 
-            {/* Compact Responsive Telemetry Overview Strip (Desktop, Tablet & Ultra-Compact Mobile) */}
-            <section className="profile-kpi-strip" aria-label="Profil körsatkiçlari">
-              <div className="profile-kpi-card">
-                <span className="profile-kpi-label">
-                  <Zap size={14} /> Daraja va XP
-                </span>
-                <strong className="profile-kpi-value tabular-nums">
-                  {levelInfo.level}-daraja · {xpValue.toLocaleString("ru-RU")} XP
-                </strong>
-                <div className="profile-kpi-progress">
-                  <div
-                    className="profile-kpi-progress-fill"
-                    style={{ width: `${levelInfo.progressPercent}%` }}
-                  />
+            {/* Visual Growth Map: SVG Progress Rings + 7-Day Streak Activity */}
+            <section className="profile-growth-map" aria-label="Vizual ösiş xaritasi">
+              <div className="profile-ring-card is-xp">
+                <div className="profile-ring-svg-wrap" aria-hidden="true">
+                  <svg viewBox="0 0 56 56" className="profile-ring-svg">
+                    <circle cx="28" cy="28" r="22" className="profile-ring-track" />
+                    <circle
+                      cx="28"
+                      cy="28"
+                      r="22"
+                      className="profile-ring-fill is-xp"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={
+                        ringCircumference * (1 - levelInfo.progressPercent / 100)
+                      }
+                    />
+                  </svg>
+                  <span className="profile-ring-pct tabular-nums">
+                    {levelInfo.progressPercent}%
+                  </span>
+                </div>
+                <div className="profile-ring-meta">
+                  <span className="profile-kpi-label">
+                    <Zap size={13} /> {levelInfo.level}-daraja
+                  </span>
+                  <strong className="profile-kpi-value tabular-nums">
+                    {xpValue.toLocaleString("ru-RU")} XP
+                  </strong>
+                  <small className="profile-kpi-sub tabular-nums">
+                    Keyingisiga {xpToNext.toLocaleString("ru-RU")} XP
+                  </small>
                 </div>
               </div>
 
-              <div className="profile-kpi-card">
-                <span className="profile-kpi-label">
-                  <BookOpen size={14} /> Faol kurslar
-                </span>
-                <strong className="profile-kpi-value tabular-nums">
-                  {unlockedCount} ta kurs
-                </strong>
-                <small className="profile-kpi-sub">{selectedCourse.title}</small>
+              <div className="profile-ring-card is-lessons">
+                <div className="profile-ring-svg-wrap" aria-hidden="true">
+                  <svg viewBox="0 0 56 56" className="profile-ring-svg">
+                    <circle cx="28" cy="28" r="22" className="profile-ring-track" />
+                    <circle
+                      cx="28"
+                      cy="28"
+                      r="22"
+                      className="profile-ring-fill is-lessons"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={
+                        ringCircumference * (1 - lessonProgressPercent / 100)
+                      }
+                    />
+                  </svg>
+                  <span className="profile-ring-pct tabular-nums">
+                    {lessonProgressPercent}%
+                  </span>
+                </div>
+                <div className="profile-ring-meta">
+                  <span className="profile-kpi-label">
+                    <BookOpen size={13} /> Darslar ösişi
+                  </span>
+                  <strong className="profile-kpi-value tabular-nums">
+                    {completedLessonsCount} / {readyLessonsCount} dars
+                  </strong>
+                  <small className="profile-kpi-sub">
+                    {unlockedCount} ta faol kurs · {selectedCourse.title}
+                  </small>
+                </div>
               </div>
 
-              <div className="profile-kpi-card">
-                <span className="profile-kpi-label">
-                  <Award size={14} /> Sertifikatlar
-                </span>
-                <strong className="profile-kpi-value tabular-nums">
-                  {certificates.length} ta hujjat
-                </strong>
-                <Link href="/certificates" className="profile-kpi-link">
-                  Sertifikatlar sahifasi <ArrowRight size={12} />
-                </Link>
+              <div className="profile-ring-card is-quiz">
+                <div className="profile-ring-svg-wrap" aria-hidden="true">
+                  <svg viewBox="0 0 56 56" className="profile-ring-svg">
+                    <circle cx="28" cy="28" r="22" className="profile-ring-track" />
+                    <circle
+                      cx="28"
+                      cy="28"
+                      r="22"
+                      className="profile-ring-fill is-quiz"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={
+                        ringCircumference * (1 - quizAvgPercent / 100)
+                      }
+                    />
+                  </svg>
+                  <span className="profile-ring-pct tabular-nums">
+                    {quizAvgPercent}%
+                  </span>
+                </div>
+                <div className="profile-ring-meta">
+                  <span className="profile-kpi-label">
+                    <Award size={13} /> Test va sertifikat
+                  </span>
+                  <strong className="profile-kpi-value tabular-nums">
+                    {passedQuizCount} test · {certificates.length} sertifikat
+                  </strong>
+                  <Link href="/certificates" className="profile-kpi-link">
+                    Sertifikatlar <ArrowRight size={12} />
+                  </Link>
+                </div>
               </div>
 
-              <div className="profile-kpi-card">
-                <span className="profile-kpi-label">
-                  <Flame size={14} /> Kunlik seriya
-                </span>
-                <strong className="profile-kpi-value tabular-nums">
-                  {gamification?.streakDays ?? 0} kun
-                </strong>
-                <small className="profile-kpi-sub">
-                  Rekord: {gamification?.longestStreak ?? 0} kun
-                </small>
+              <div className="profile-ring-card is-streak">
+                <div className="profile-streak-head">
+                  <span className="profile-kpi-label">
+                    <Flame size={13} /> Kunlik seriya
+                  </span>
+                  <strong className="profile-streak-count tabular-nums">
+                    {streakDays} kun
+                  </strong>
+                  <small className="profile-kpi-sub tabular-nums">
+                    Rekord: {longestStreak} kun
+                  </small>
+                </div>
+                <div className="profile-streak-week" aria-label="Oxirgi 7 kunlik faollik">
+                  {last7Days.map((day) => (
+                    <div
+                      key={day.key}
+                      className={`profile-streak-day${day.active ? " is-active" : ""}${
+                        day.isToday ? " is-today" : ""
+                      }`}
+                      title={day.active ? `${day.label}: faol kun` : `${day.label}: dam`}
+                    >
+                      <span className="profile-streak-dot" aria-hidden="true">
+                        {day.active && <Check size={9} strokeWidth={3} />}
+                      </span>
+                      <span className="profile-streak-lbl">{day.label}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </section>
 
             <div className="profile-layout-grid">
               {/* Left Sidebar / Tablet Horizontal Header / Ultra-Compact Mobile Card */}
               <aside className="profile-identity-card">
-                <div className="profile-avatar-stage">
-                  <div className="profile-avatar-circle-wrap">
+                <div className={`profile-avatar-stage cosmetic-aura-${cosmetics.equippedAura}`}>
+                  <div className={`profile-avatar-circle-wrap cosmetic-frame-${cosmetics.equippedFrame}`}>
                     <div
                       className="profile-avatar-large"
                       style={
@@ -803,6 +981,15 @@ function ProfileContent() {
                       )}
                     </span>
                     <h1>{user.name}</h1>
+                    <button
+                      type="button"
+                      className="profile-equipped-title-badge"
+                      onClick={() => setActiveTab("passport")}
+                      title="LEVEL Pasport va bezaklarni sozlaş"
+                    >
+                      <Crown size={12} />
+                      <span>{getTitleLabel(cosmetics.equippedTitle)}</span>
+                    </button>
                     <p>{user.email || user.contact}</p>
                     {user.email && user.contact && <small>{user.contact}</small>}
                   </div>
@@ -951,6 +1138,16 @@ function ProfileContent() {
               {/* Right Panel: Tabbed Profile Settings, Courses, Security */}
               <section className="profile-settings-panel">
                 <div className="profile-tabs-bar" role="tablist" aria-label="Profil bölimlari">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === "passport"}
+                    className={`profile-tab-btn ${activeTab === "passport" ? "is-active" : ""}`}
+                    onClick={() => setActiveTab("passport")}
+                  >
+                    <Sparkles size={15} />
+                    <span>Pasport va Bezaklar</span>
+                  </button>
                   <button
                     type="button"
                     role="tab"
@@ -1185,8 +1382,8 @@ function ProfileContent() {
                             <small>Taklif havolasi (öz öquvçilaringizga yuboring)</small>
                             <div className="referral-copy-row">
                               <code>
-                                {typeof window !== "undefined"
-                                  ? `${window.location.origin}/register?ref=${referral.code}`
+                                {clientOrigin
+                                  ? `${clientOrigin}/register?ref=${referral.code}`
                                   : `/register?ref=${referral.code}`}
                               </code>
                               <button
@@ -1218,6 +1415,28 @@ function ProfileContent() {
                               </button>
                             </div>
                           </div>
+                        </div>
+
+                        <div className="referral-tg-quick-bar">
+                          <a
+                            href={buildTelegramShareUrl(
+                              buildTelegramBotRefUrl(referral.code),
+                              `🎁 LEVEL Academy’da zamonaviy kurslar! Mening havolam orqali kiring va birinçi kursga 10% çegirma oling (Kod: ${referral.code}):`,
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="button-primary is-tg-cta"
+                          >
+                            <Send size={14} /> Telegramda döstlarga yuboriş
+                          </a>
+                          <a
+                            href={buildTelegramBotRefUrl(referral.code)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="header-login"
+                          >
+                            @level_course_bot orqali oçiş
+                          </a>
                         </div>
                       </div>
                     )}
@@ -1323,7 +1542,7 @@ function ProfileContent() {
                             >
                               <code>{c.code}</code>
                               <span>-{c.discountPercent}%</span>
-                              <small>{c.usedAt ? "İşlatilgan" : "Faol"}</small>
+                              <small>{c.usedAt ? "Işlatilgan" : "Faol"}</small>
                               {!c.usedAt && (
                                 <button
                                   type="button"
@@ -1688,6 +1907,187 @@ function ProfileContent() {
                         </div>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {activeTab === "passport" && (
+                  <div key="tab-passport" className="profile-passport-body profile-tab-stage">
+                    <div className="passport-celebration-banner">
+                      <div>
+                        <strong>Anime «Level-Up» bayram effekti faol</strong>
+                        <p>
+                          Daraja kötarilganda, bezak oçilganda, kurs oçilganda yoki
+                          mini-trenajyorda ğalaba qozonilganda avtomatik işga tuşadi.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="button-primary passport-mini-btn"
+                        onClick={() =>
+                          dispatchLevelUpCelebration({
+                            kind: "level_up",
+                            kicker: "LEVEL-UP NAMOYIŞI",
+                            title: `${levelInfo.level}-Daraja · ${levelInfo.title}`,
+                            subtitle: `Ajoyib, ${name || user.name}! Sizda ${xpValue.toLocaleString("ru-RU")} XP va ${streakDays} kunlik faollik seriyasi bor.`,
+                            badgeText: `LEVEL ${levelInfo.level}`,
+                            levelNumber: levelInfo.level,
+                          })
+                        }
+                      >
+                        <Zap size={14} /> Level-Up sinab köriş
+                      </button>
+                    </div>
+                    <LevelPassportCard
+                      studentName={name || user.name}
+                      memberId={user.id || user.email || user.contact || "level-student"}
+                      initials={initials}
+                      avatarUrl={avatarUrl}
+                      avatarGradient={avatarGradient}
+                      level={levelInfo.level}
+                      levelTitle={levelInfo.title}
+                      xp={xpValue}
+                      streakDays={streakDays}
+                      unlockedCoursesCount={unlockedCount}
+                      certificatesCount={certificates.length}
+                      winterBestScore={winterWallet?.bestScore ?? 0}
+                      equippedFrame={cosmetics.equippedFrame}
+                      equippedAura={cosmetics.equippedAura}
+                      equippedTitle={cosmetics.equippedTitle}
+                      referralCode={referral?.code}
+                    />
+
+                    {referral && (
+                      <section
+                        className="passport-referral-hub"
+                        aria-label="Referal dasturi — 10% çegirma va 25 000 söm bonus"
+                      >
+                        <div className="passport-referral-head">
+                          <div>
+                            <span className="section-kicker">
+                              <Gift size={13} /> 1+1 REFERAL · 10% ÇEGIRMA + 25 000 SÖM
+                            </span>
+                            <h3>Döstingizni taklif qiling — ikkalangiz ham yutasiz!</h3>
+                            <p>
+                              Döstingiz havolangiz bilan birinçi kursni{" "}
+                              <strong>10% çegirma</strong> bilan oladi, sizga esa har bir
+                              tasdiqlangan xarid uçun <strong>+25 000 söm</strong> bonus
+                              puli yoziladi. 3 ta döst uçun eksklyuziv{" "}
+                              <strong>«LEVEL Elçisi»</strong> ramkasi bepul oçiladi!
+                            </p>
+                          </div>
+                          <div className="passport-referral-metrics">
+                            <div className="referral-stat-pill">
+                              <span>Takliflar</span>
+                              <strong>{referral.usageCount} / 3 döst</strong>
+                            </div>
+                            <div className="referral-stat-pill is-gold">
+                              <span>Bonus puli</span>
+                              <strong>{formatSom(referral.bonusBalanceSom)}</strong>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="passport-elchi-progress">
+                          <div className="passport-elchi-top">
+                            <span>
+                              «LEVEL Elçisi» ramkasiga qadam:{" "}
+                              <strong>{Math.min(3, referral.usageCount)}/3</strong>
+                            </span>
+                            <small>
+                              {referral.usageCount >= 3
+                                ? "Oçildi! Pastdagi dükkondan bepul taqib oling"
+                                : `Yana ${3 - referral.usageCount} nafar döst qoldi`}
+                            </small>
+                          </div>
+                          <div className="xp-bar-track">
+                            <div
+                              className="xp-bar-fill"
+                              style={{
+                                width: `${Math.min(100, Math.round((referral.usageCount / 3) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="passport-referral-actions">
+                          <a
+                            href={buildTelegramShareUrl(
+                              buildTelegramBotRefUrl(referral.code),
+                              `🎁 LEVEL Academy’da zamonaviy kasblarni örganing! Mening taklif havolam orqali kiring va birinçi kursga 10% çegirma oling (Kod: ${referral.code}):`,
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="button-primary is-tg-cta"
+                          >
+                            <Send size={15} /> Telegramda döstlarga yuboriş
+                          </a>
+                          <button
+                            type="button"
+                            className="header-login"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(
+                                  buildTelegramBotRefUrl(referral.code),
+                                );
+                                setCopiedRefState("link");
+                                setTimeout(() => setCopiedRefState(null), 2000);
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                          >
+                            {copiedRefState === "link" ? (
+                              <>
+                                <Check size={14} /> Bot havolasi nusxalandi
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={14} /> @level_course_bot havolasi
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className="header-login"
+                            onClick={async () => {
+                              try {
+                                const webUrl = clientOrigin
+                                  ? `${clientOrigin}/register?ref=${referral.code}`
+                                  : `/register?ref=${referral.code}`;
+                                await navigator.clipboard.writeText(webUrl);
+                                setCopiedRefState("code");
+                                setTimeout(() => setCopiedRefState(null), 2000);
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                          >
+                            {copiedRefState === "code" ? (
+                              <>
+                                <Check size={14} /> Sayt havolasi nusxalandi
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={14} /> Sayt havolasi ({referral.code})
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </section>
+                    )}
+
+                    <AvatarCosmeticsShop
+                      uid={user.id}
+                      studentName={name || user.name}
+                      initials={initials}
+                      avatarUrl={avatarUrl}
+                      avatarGradient={avatarGradient}
+                      userLevel={levelInfo.level}
+                      coins={winterWallet?.coins ?? 0}
+                      winterRunsCount={winterWallet?.totalRuns ?? 0}
+                      referralCount={referral?.usageCount ?? 0}
+                      cosmetics={cosmetics}
+                    />
                   </div>
                 )}
 

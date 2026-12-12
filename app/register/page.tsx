@@ -39,6 +39,7 @@ import {
   upsertFirebaseUserProfile,
 } from "@/lib/firebase-sync";
 import { useAcademyCourses } from "@/lib/use-courses";
+import { loadPendingReferralCode } from "@/lib/viral-sharing";
 
 function googleAuthMessage(error: unknown): string {
   const code =
@@ -101,7 +102,11 @@ function RegisterContent() {
     if (savedTheme === "dark" || savedTheme === "light") {
       setTheme(savedTheme);
     }
-  }, []);
+    if (!prefillRef) {
+      const pending = loadPendingReferralCode();
+      if (pending) setReferralCode(pending);
+    }
+  }, [prefillRef]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);

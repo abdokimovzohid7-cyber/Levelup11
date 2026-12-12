@@ -4,16 +4,30 @@ import QRCode from "qrcode";
 import { jsPDF } from "jspdf";
 import { CourseCertificate } from "@/lib/academy-data";
 
+const UZ_MONTHS_LONG = [
+  "yanvar",
+  "fevral",
+  "mart",
+  "aprel",
+  "may",
+  "iyun",
+  "iyul",
+  "avgust",
+  "sentabr",
+  "oktabr",
+  "noyabr",
+  "dekabr",
+] as const;
+
 export function formatCertificateDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString("uz-UZ", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
-  } catch {
-    return new Date().toLocaleDateString("uz-UZ");
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "15-may, 2026-yil";
   }
+  const day = date.getUTCDate();
+  const month = UZ_MONTHS_LONG[date.getUTCMonth()] ?? "yanvar";
+  const year = date.getUTCFullYear();
+  return `${day}-${month}, ${year}-yil`;
 }
 
 export function buildCertificateVerifyPath(certificateCode: string): string {
