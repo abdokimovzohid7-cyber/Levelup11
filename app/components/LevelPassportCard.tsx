@@ -346,6 +346,7 @@ export default function LevelPassportCard({
         qrSeed: referralCode ? `ref:${referralCode}` : serial,
         qrUrl: referralUrl,
         characterImageUrl: storyTheme === "female" ? "/level-academy-female-character.svg" : undefined,
+        avatarImageUrl: storyTheme === "passport" ? avatarUrl : undefined,
         fileName: `level-story-passport-${serial.toLowerCase()}.png`,
       });
     } finally {
