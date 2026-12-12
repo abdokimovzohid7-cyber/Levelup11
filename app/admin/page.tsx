@@ -4642,9 +4642,10 @@ function AdminPanelContent() {
                                             res.generatedGiftVoucher,
                                           ).catch(() => {});
                                         }
-                                        confirmPaymentOrderInFirestore(
-                                          res.confirmedPayment ?? pay,
-                                        ).catch(() => {});
+                                        confirmPaymentOrderInFirestore({
+                                          ...pay,
+                                          note: pay.note || "Admin tomonidan tasdiqlandi",
+                                        }).catch(() => {});
                                       }
                                       setPaymentFeedback({
                                         type: "success",
