@@ -526,7 +526,7 @@ function AdminPanelContent() {
               );
             }
             confirmPaymentOrderInFirestore({
-              ...(updated.confirmedPayment ?? order),
+              ...order,
               note: decision.note || order.note,
             }).catch(() => {});
           }
