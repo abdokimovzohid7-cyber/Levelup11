@@ -520,7 +520,6 @@ export async function processTelegramBotMenuCallback(
         "🎁 LEVEL ACADEMY REFERAL DASTURI",
         "",
         "👥 Do‘stingizni shaxsiy referal havolangiz orqali taklif qiling:",
-        "🍬 Taklif muvaffaqiyatli ro‘yxatdan o‘tganda sizga 300 ta konfet beriladi.",
         "🎟 Do‘stingizga birinchi kurs xaridi uchun 3% bir martalik chegirma beriladi.",
         "💰 Do‘stingiz kurs xarid qilib, to‘lovi tasdiqlansa, sizga 25 000 so‘m bonus qo‘shiladi.",
         "",
