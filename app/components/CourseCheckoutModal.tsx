@@ -1476,7 +1476,7 @@ export default function CourseCheckoutModal({
                         disabled={promoChecking}
                         onClick={handleApplyReferral}
                       >
-                        {promoChecking ? "Tekşirilmoqda..." : "10% Qöllaş"}
+                        {promoChecking ? "Tekşirilmoqda..." : "3% Qöllaş"}
                       </button>
                     )}
                   </div>
