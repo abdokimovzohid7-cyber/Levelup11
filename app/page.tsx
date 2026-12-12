@@ -59,6 +59,7 @@ import {
 } from "@/lib/use-courses";
 import CourseModal from "@/app/components/CourseModal";
 import CourseCheckoutModal from "@/app/components/CourseCheckoutModal";
+import SantaSkyPromo from "@/app/components/SantaSkyPromo";
 import {
   GlobalSearchControl,
   HeaderProfileControl,
@@ -585,7 +586,8 @@ export default function Home() {
         </nav>
       </header>
 
-      <section className="hero">
+      <section className="hero hero-with-sky-promo">
+        <SantaSkyPromo />
         <div className="hero-copy">
           <div className="eyebrow">
             <span className="eyebrow-dot" /> KELAJAK SARI BIRINÇI QADAM

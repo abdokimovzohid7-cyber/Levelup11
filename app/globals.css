@@ -34769,6 +34769,230 @@ html[data-theme="dark"] .referral-lb-promo-banner p {
   }
 }
 
+/* =========================================================
+   HERO TOP IMAGE BANNER: QORBOBO 3D SOVĞA YETKAZIŞ
+   ========================================================= */
+.hero.hero-with-sky-promo {
+  padding-top: 20px;
+}
+
+.santa-banner-wrap {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0 0 26px;
+  position: relative;
+  z-index: 4;
+}
+
+.santa-banner-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 146px;
+  border-radius: 20px;
+  overflow: hidden;
+  text-decoration: none;
+  border: 1px solid rgba(125, 211, 252, 0.32);
+  background: #08172b;
+  box-shadow:
+    0 18px 42px rgba(8, 26, 48, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.santa-banner-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(254, 240, 138, 0.62);
+  box-shadow:
+    0 24px 52px rgba(8, 26, 48, 0.34),
+    0 0 28px rgba(56, 189, 248, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.santa-banner-card:focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 4px;
+}
+
+.santa-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 78% 46%;
+  display: block;
+  transition: transform 0.42s ease;
+}
+
+.santa-banner-card:hover .santa-banner-img {
+  transform: scale(1.035);
+}
+
+.santa-banner-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(6, 15, 30, 0.9) 0%,
+    rgba(7, 20, 38, 0.76) 36%,
+    rgba(8, 24, 44, 0.28) 62%,
+    rgba(8, 24, 44, 0.04) 100%
+  );
+}
+
+.santa-banner-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.14) 48%,
+    transparent 72%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.65s ease;
+}
+
+.santa-banner-card:hover .santa-banner-sheen {
+  transform: translateX(120%);
+}
+
+.santa-banner-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 22px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 28px;
+}
+
+.santa-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 470px;
+}
+
+.santa-banner-kicker {
+  font-family: "Manrope", sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #fde047;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.santa-banner-title {
+  font-family: "Manrope", sans-serif;
+  font-size: clamp(20px, 2.2vw, 28px);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  text-shadow: 0 3px 16px rgba(2, 6, 23, 0.55);
+}
+
+.santa-banner-desc {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #d4ecff;
+  text-shadow: 0 2px 10px rgba(2, 6, 23, 0.55);
+}
+
+.santa-banner-cta {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #e11d48 0%, #f97316 100%);
+  border: 1px solid rgba(254, 240, 138, 0.55);
+  box-shadow: 0 10px 24px rgba(225, 29, 72, 0.36);
+  color: #ffffff;
+  font-family: "Manrope", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.santa-banner-cta-arrow {
+  display: inline-flex;
+  transition: transform 0.2s ease;
+}
+
+.santa-banner-card:hover .santa-banner-cta {
+  box-shadow: 0 14px 30px rgba(225, 29, 72, 0.48);
+  filter: brightness(1.06);
+}
+
+.santa-banner-card:hover .santa-banner-cta-arrow {
+  transform: translateX(4px);
+}
+
+html[data-theme="dark"] .santa-banner-card {
+  border-color: rgba(125, 211, 252, 0.24);
+  box-shadow:
+    0 20px 48px rgba(2, 6, 23, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+@media (max-width: 900px) {
+  .santa-banner-content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 18px 20px;
+  }
+  .santa-banner-scrim {
+    background: linear-gradient(
+      90deg,
+      rgba(6, 15, 30, 0.92) 0%,
+      rgba(7, 20, 38, 0.74) 55%,
+      rgba(8, 24, 44, 0.22) 100%
+    );
+  }
+}
+
+@media (max-width: 760px) {
+  .hero.hero-with-sky-promo {
+    padding-top: 14px;
+  }
+  .santa-banner-wrap {
+    margin-bottom: 20px;
+  }
+  .santa-banner-card {
+    min-height: 150px;
+    border-radius: 16px;
+  }
+  .santa-banner-img {
+    object-position: 80% 44%;
+  }
+  .santa-banner-kicker {
+    font-size: 9px;
+    letter-spacing: 0.13em;
+  }
+  .santa-banner-title {
+    font-size: 20px;
+  }
+  .santa-banner-desc {
+    font-size: 12px;
+    max-width: 280px;
+  }
+  .santa-banner-cta {
+    padding: 9px 15px;
+    font-size: 12px;
+  }
+}
+
 /* Accessibility: Reduced Motion Compliance */
 @media (prefers-reduced-motion: reduce) {
   .reveal-block[data-reveal],
@@ -34815,7 +35039,11 @@ html[data-theme="dark"] .referral-lb-promo-banner p {
   .tilt-card:hover,
   .portal-lesson-item:hover,
   .preorder-check-row:hover,
-  .holo-passport-card {
+  .holo-passport-card,
+  .santa-banner-card:hover,
+  .santa-banner-card:hover .santa-banner-img,
+  .santa-banner-card:hover .santa-banner-sheen,
+  .santa-banner-card:hover .santa-banner-cta-arrow {
     transform: none !important;
   }
 }
