@@ -212,7 +212,7 @@ function buildBotWelcomeKeyboard(
   refCode?: string,
   duoCode?: string,
 ) {
-  const safeBase = baseUrl.replace(/\\/+$/, "");
+  const safeBase = baseUrl.replace(/\/+$/, "");
   const querySuffix = refCode
     ? `?ref=${encodeURIComponent(refCode)}`
     : duoCode
@@ -277,7 +277,7 @@ function buildWelcomeCaption(
   }
 
   lines.push("", "👇 Kerakli bo‘limni tanlang:");
-  return lines.join("\\n").slice(0, 1000);
+  return lines.join("\n").slice(0, 1000);
 }
 
 export async function sendTelegramWelcomePhoto(
