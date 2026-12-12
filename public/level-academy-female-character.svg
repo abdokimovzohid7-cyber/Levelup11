@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 760">
+<defs>
+ <linearGradient id="hood" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#163d82"/><stop offset=".55" stop-color="#07152f"/><stop offset="1" stop-color="#020817"/></linearGradient>
+ <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe0c5"/><stop offset="1" stop-color="#d99578"/></linearGradient>
+ <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#253b70"/><stop offset=".45" stop-color="#090e25"/><stop offset="1" stop-color="#050916"/></linearGradient>
+ <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7af4ff"/><stop offset="1" stop-color="#008bff"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<!-- backpack -->
+<path d="M90 470 Q45 470 40 570 L40 690 Q40 735 90 740 L165 740 L165 510Z" fill="#101b3d" stroke="#27cfff" stroke-width="8"/>
+<path d="M355 500 Q470 470 490 570 L490 700 Q480 740 430 740 L355 720Z" fill="#111b3b" stroke="#27cfff" stroke-width="8"/>
+<!-- hair back -->
+<path d="M115 210 Q45 70 170 42 Q260 -15 348 55 Q470 60 442 230 L465 390 Q425 470 370 420 L115 445 Q35 405 65 300Z" fill="url(#hair)" stroke="#263f7b" stroke-width="8"/>
+<!-- hoodie body -->
+<path d="M75 470 Q115 405 190 405 L330 405 Q420 415 455 500 L510 760 L10 760Z" fill="url(#hood)" stroke="#1268b8" stroke-width="8"/>
+<path d="M170 425 Q260 500 350 425 L400 760 L115 760Z" fill="#08142d"/>
+<!-- hood -->
+<path d="M125 440 Q110 360 175 340 L345 340 Q420 365 400 455 Q320 525 125 440Z" fill="#122957" stroke="#1a6ab6" stroke-width="8"/>
+<!-- neck -->
+<path d="M210 350 L310 350 L320 430 Q260 480 195 430Z" fill="url(#skin)"/>
+<!-- face -->
+<ellipse cx="260" cy="235" rx="145" ry="175" fill="url(#skin)"/>
+<!-- ears -->
+<ellipse cx="116" cy="255" rx="27" ry="42" fill="#eab394"/><ellipse cx="404" cy="255" rx="27" ry="42" fill="#eab394"/>
+<!-- hair fringe -->
+<path d="M112 220 Q75 90 185 58 Q250 12 322 60 Q425 62 420 205 Q380 155 340 145 Q280 200 185 160 Q155 205 112 220Z" fill="url(#hair)"/>
+<path d="M145 175 Q175 75 260 62 Q210 130 235 165 Q185 165 145 215Z" fill="#182c58"/>
+<path d="M280 65 Q375 72 405 170 Q355 132 318 145Z" fill="#182b57"/>
+<!-- eyes -->
+<ellipse cx="205" cy="255" rx="27" ry="38" fill="#fff"/><ellipse cx="315" cy="255" rx="27" ry="38" fill="#fff"/>
+<ellipse cx="210" cy="263" rx="17" ry="26" fill="#5a351f"/><ellipse cx="310" cy="263" rx="17" ry="26" fill="#5a351f"/>
+<ellipse cx="213" cy="264" rx="9" ry="18" fill="#10152a"/><ellipse cx="307" cy="264" rx="9" ry="18" fill="#10152a"/>
+<circle cx="216" cy="251" r="7" fill="#fff"/><circle cx="313" cy="251" r="7" fill="#fff"/>
+<path d="M174 210 Q205 190 235 211 M285 211 Q318 190 345 211" fill="none" stroke="#382638" stroke-width="12" stroke-linecap="round"/>
+<path d="M240 320 Q260 338 280 319" fill="none" stroke="#a64c50" stroke-width="8" stroke-linecap="round"/>
+<ellipse cx="160" cy="305" rx="28" ry="12" fill="#ef8f91" opacity=".42"/><ellipse cx="360" cy="305" rx="28" ry="12" fill="#ef8f91" opacity=".42"/>
+<!-- headphones -->
+<path d="M108 265 Q90 90 260 82 Q430 90 412 265" fill="none" stroke="url(#cyan)" stroke-width="22" filter="url(#glow)"/>
+<rect x="82" y="230" width="58" height="115" rx="25" fill="#07152f" stroke="#27dfff" stroke-width="12"/>
+<rect x="380" y="230" width="58" height="115" rx="25" fill="#07152f" stroke="#27dfff" stroke-width="12"/>
+<!-- thumb-up arm -->
+<path d="M100 560 Q65 535 75 485 L100 440 Q115 420 140 440 L155 470 L185 500 Q200 530 170 560 L145 610Z" fill="url(#skin)" stroke="#cf8f77" stroke-width="7"/>
+<path d="M95 460 Q75 420 92 390 Q110 370 130 392 L148 430 L170 440 Q190 460 175 485 L140 510Z" fill="url(#skin)" stroke="#cf8f77" stroke-width="7"/>
+<!-- logo on hoodie -->
+<path d="M205 545 H232 V590 H205 M285 545 H312 V590 H285" fill="none" stroke="#f21e36" stroke-width="15"/>
+<text x="260" y="632" fill="#fff" font-family="Arial,sans-serif" font-size="35" font-weight="900" text-anchor="middle">LEVEL</text>
+<text x="260" y="666" fill="#ff3349" font-family="Arial,sans-serif" font-size="18" letter-spacing="8" text-anchor="middle">ACADEMY</text>
+<!-- cyan hoodie seams -->
+<path d="M62 535 L90 760 M458 530 L430 760" fill="none" stroke="#18caff" stroke-width="7" opacity=".8"/>
+</svg>
