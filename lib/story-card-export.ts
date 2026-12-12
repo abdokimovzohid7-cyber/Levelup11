@@ -19,7 +19,7 @@ export interface StoryCardOptions {
   stats: StoryCardStat[];
   footerNote: string;
   qrSeed: string;
-  qrUrl: string;
+  qrUrl?: string;
   fileName: string;
 }
 
@@ -249,7 +249,8 @@ export async function exportStoryCard9x16(
   ctx.fill();
   ctx.stroke();
 
-  const qrDataUrl = await QRCode.toDataURL(options.qrUrl, {
+  const qrTargetUrl = options.qrUrl || `https://t.me/${TELEGRAM_BOT_USERNAME}`;
+  const qrDataUrl = await QRCode.toDataURL(qrTargetUrl, {
     errorCorrectionLevel: "H",
     margin: 2,
     width: 360,
